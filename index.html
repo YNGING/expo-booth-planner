@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Expo Booth Planner</title>
+  <meta name="description" content="Pianificazione in scala degli stand di una fiera all'aperto, con verifica delle distanze minime. Funziona interamente nel browser.">
+  <meta name="theme-color" content="#173d32">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23173d32'/%3E%3Crect x='7' y='7' width='8' height='8' fill='%236897af'/%3E%3Crect x='17' y='7' width='8' height='8' fill='%236897af'/%3E%3Crect x='7' y='17' width='18' height='8' fill='%23e7f1ea'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="brandmark" aria-hidden="true">▧</div>
+    <div>
+      <h1>Expo Booth Planner</h1>
+      <p class="small">Pianificazione stand in scala · i dati restano nel tuo browser</p>
+    </div>
+  </div>
+  <div class="topactions">
+    <button id="loadBtn" type="button">Apri progetto</button>
+    <button id="saveBtn" type="button" class="primary">Salva progetto ↓</button>
+    <button id="csvBtn" type="button">Esporta CSV</button>
+    <button id="printBtn" type="button">Stampa / PDF</button>
+    <button id="helpBtn" type="button" class="icon" aria-label="Guida e scorciatoie da tastiera" title="Guida e scorciatoie (?)">?</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+  </div>
+</header>
+
+<div class="bar">
+  <div class="project">
+    <label for="projectName" class="field-label">Progetto</label>
+    <input id="projectName" value="Parco dimostrativo — Edizione 01" maxlength="120">
+  </div>
+  <div class="stats" aria-live="polite">
+    <div class="metric"><strong id="count">0</strong><small>stand</small></div>
+    <div class="metric"><strong id="area">0</strong><small>m² netti</small></div>
+    <div class="metric" id="badMetric"><strong id="badCount">0</strong><small>coppie fuori regola</small></div>
+    <div class="metric"><strong id="badStands">0</strong><small>stand coinvolti</small></div>
+  </div>
+  <details id="backupBar" class="backup menu" data-state="">
+    <summary title="Recupero automatico locale"><span class="dot" aria-hidden="true"></span><span id="backupStatus" role="status" aria-live="polite">Verifica archivio…</span></summary>
+    <div class="menupanel">
+      <p id="backupDetail" class="small"></p>
+      <label class="check"><input id="autosave" type="checkbox" checked> Recupero automatico locale</label>
+      <p class="small">È una copia di emergenza nel browser: il file salvato con «Salva progetto» resta il salvataggio principale.</p>
+      <div class="row">
+        <button id="recoverBackup" type="button" hidden>Recupera copia</button>
+        <button id="discardBackup" type="button" class="danger" hidden>Scarta copia</button>
+      </div>
+    </div>
+  </details>
+</div>
+
+<main class="workspace">
+  <aside class="panel left" aria-label="Planimetria e stand">
+    <section>
+      <h2>Planimetria</h2>
+      <button id="importMap" type="button" class="primary full">Importa immagine</button>
+      <input id="mapFile" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" hidden>
+      <p id="mapInfo" class="small spaced"></p>
+      <button id="calibrate" type="button" class="full" aria-pressed="false">Calibra scala</button>
+      <div class="field spaced-top">
+        <label for="opacity">Opacità sfondo <span id="opacityLabel">100%</span></label>
+        <input id="opacity" type="range" min="0" max="100" value="100">
+      </div>
+      <p class="small">PNG, JPG, WebP, SVG. Converti PDF o CAD in immagine prima dell’importazione.</p>
+    </section>
+
+    <section>
+      <h2>Aggiungi stand</h2>
+      <p class="small">Scegli una misura ricorrente o inseriscine una personalizzata.</p>
+      <div class="presets">
+        <button type="button" data-w="3" data-h="3">3 × 3 m<span>9 m²</span></button>
+        <button type="button" data-w="6" data-h="3">6 × 3 m<span>18 m²</span></button>
+        <button type="button" data-w="4" data-h="4">4 × 4 m<span>16 m²</span></button>
+        <button type="button" data-w="6" data-h="4">6 × 4 m<span>24 m²</span></button>
+        <button type="button" data-w="8" data-h="4">8 × 4 m<span>32 m²</span></button>
+        <button type="button" data-w="10" data-h="5">10 × 5 m<span>50 m²</span></button>
+      </div>
+      <div class="two">
+        <div class="field"><label for="newW">Larghezza (m)</label><input id="newW" type="number" min="0.5" max="100" step="0.1" value="5"></div>
+        <div class="field"><label for="newH">Profondità (m)</label><input id="newH" type="number" min="0.5" max="100" step="0.1" value="3"></div>
+      </div>
+      <button class="primary full" id="addCustom" type="button">+ Aggiungi stand</button>
+      <div class="field spaced-top">
+        <label for="prefix">Prefisso nuovi stand (facoltativo)</label>
+        <input id="prefix" maxlength="20" placeholder="Es. D o FOOD" aria-describedby="prefixHint">
+      </div>
+      <p id="prefixHint" class="small">Senza prefisso: S001, S002… Con prefisso: D-1, D-2… Sempre il primo numero libero.</p>
+    </section>
+
+    <section>
+      <h2>Regola geometrica</h2>
+      <div class="field">
+        <label for="minimum">Distanza minima tra stand (m)</label>
+        <input id="minimum" type="number" min="0.1" max="50" step="0.1" value="1.5" aria-describedby="minimumHint">
+      </div>
+      <p id="minimumHint" class="small">Misurata tra i perimetri reali, anche con stand ruotati. Una distanza uguale al limite è ammessa.</p>
+      <label class="check"><input id="buffers" type="checkbox" checked> Mostra fasce di rispetto</label>
+      <label class="check"><input id="lines" type="checkbox" checked> Mostra linee di violazione</label>
+      <label class="check"><input id="grid" type="checkbox" checked> Mostra griglia metrica</label>
+    </section>
+
+    <section>
+      <details class="subtle">
+        <summary>Progetto demo e azzeramento</summary>
+        <p class="small spaced">Il parco demo è fittizio (120 × 80 m). Alberi, sentieri e confini sono illustrativi: il controllo riguarda solo le distanze tra stand.</p>
+        <div class="row">
+          <button id="resetDemo" type="button">Ricarica demo</button>
+          <button id="clearBtn" type="button" class="danger">Elimina tutti gli stand</button>
+        </div>
+      </details>
+    </section>
+  </aside>
+
+  <div class="mapcard">
+    <div class="print-only"><h2 id="printName"></h2><p id="printInfo"></p></div>
+
+    <div class="maptoolbar" role="toolbar" aria-label="Strumenti mappa">
+      <div class="tgroup seg" role="group" aria-label="Modalità">
+        <button id="selectMode" type="button" class="active" aria-pressed="true" title="Seleziona e trascina gli stand">↖ Seleziona</button>
+        <button id="boxMode" type="button" aria-pressed="false" title="Seleziona più stand trascinando un riquadro">⬚ Riquadro</button>
+        <button id="panMode" type="button" aria-pressed="false" title="Trascina per spostare la mappa">✥ Sposta mappa</button>
+      </div>
+      <div class="tgroup" role="group" aria-label="Cronologia">
+        <button id="undo" type="button" class="icon" aria-label="Annulla" title="Annulla (Ctrl+Z)">↶</button>
+        <button id="redo" type="button" class="icon" aria-label="Ripristina" title="Ripristina (Ctrl+Maiusc+Z)">↷</button>
+      </div>
+      <button id="measure" type="button" aria-pressed="false" title="Misura una distanza sulla mappa">Righello</button>
+      <div class="spacer"></div>
+      <button id="findBtn" type="button" title="Cerca uno stand (/)">Cerca</button>
+      <details class="menu" id="frameMenu">
+        <summary title="Centra la vista">Inquadra ▾</summary>
+        <div class="menupanel menulist">
+          <button id="focusSelection" type="button">Stand selezionati</button>
+          <button id="focusResults" type="button">Risultati dell’elenco</button>
+          <button id="fitMenu" type="button">Tutta la planimetria</button>
+        </div>
+      </details>
+      <div class="tgroup" role="group" aria-label="Zoom">
+        <button id="zoomOut" type="button" class="icon" aria-label="Riduci zoom" title="Riduci zoom">−</button>
+        <span id="zoomLabel" class="zoomlabel">100%</span>
+        <button id="zoomIn" type="button" class="icon" aria-label="Aumenta zoom" title="Aumenta zoom">+</button>
+        <button id="fit" type="button" title="Adatta la vista a tutta la planimetria">Adatta</button>
+      </div>
+      <button id="focusMode" type="button" class="icon" aria-pressed="false" aria-label="Vista estesa: nasconde i pannelli laterali" title="Vista estesa: nasconde o mostra i pannelli laterali"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
+    </div>
+    <div id="toolNote" class="toolnote" role="status"></div>
+    <div id="multiBar" class="multibar row hidden">
+      <strong id="multiCount"></strong>
+      <button id="multiReview" type="button">Rivedi / applica</button>
+      <button id="multiAbort" type="button">Esci senza applicare</button>
+    </div>
+
+    <div class="mapviewport">
+      <svg id="map" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" tabindex="0" aria-label="Planimetria interattiva: trascina gli stand, rotella per lo zoom"><defs><pattern id="metricGrid" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M5 0H0V5" fill="none" stroke="#9fb19b" stroke-width=".12" opacity=".48"/></pattern><pattern id="smallGrid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#9fb19b" stroke-width=".045" opacity=".38"/></pattern><g id="tree"><circle cx=".4" cy=".5" r="2.15" fill="#6a865f" opacity=".18"/><circle r="2" fill="#88a778" stroke="#6d8f65" stroke-width=".12"/><circle cx="-.45" cy="-.4" r="1.15" fill="#a1ba8c" opacity=".9"/></g></defs>
+<rect x="-500" y="-500" width="1120" height="1080" fill="#e8ede5"/><g id="world"><g id="park"><rect width="120" height="80" fill="#e8ede1"/><path d="M7 11 Q18 3 40 6 L74 4 Q101 5 112 19 L115 46 Q111 66 98 73 L64 76 26 72 Q11 70 6 54 L4 32Z" fill="#d8e5cc" stroke="#8aa17d" stroke-width=".24" stroke-dasharray="1.2 .65"/><path d="M3 43 C24 39 36 41 53 43 S81 39 98 32 Q108 28 117 33" stroke="#c8bda2" stroke-width="7.5" fill="none" stroke-linecap="round"/><path d="M3 43 C24 39 36 41 53 43 S81 39 98 32 Q108 28 117 33" stroke="#eee4cd" stroke-width="6.5" fill="none" stroke-linecap="round"/><path d="M64 43 Q70 57 68 76" stroke="#c8bda2" stroke-width="5.5" fill="none"/><path d="M64 43 Q70 57 68 76" stroke="#eee4cd" stroke-width="4.6" fill="none"/><path d="M39 7 Q42 16 47 19 L58 16 64 6" stroke="#b2c5a2" stroke-width=".2" fill="#b7cfaa"/><ellipse cx="103" cy="61" rx="8" ry="6" fill="#b6cda7" stroke="#91ad84" stroke-width=".2"/><path d="M6 54Q13 57 17 65L15 69 9 63Z" fill="#b6cda7"/><g fill="#526e52" font-size="1.35" letter-spacing=".1"><text x="43" y="10">PRATO NORD</text><text x="25" y="69">PRATO SUD</text><text x="104" y="61" text-anchor="middle">AIUOLA</text><text x="8" y="44" fill="#89795d">INGRESSO</text><text x="110" y="35" fill="#89795d">USCITA</text></g><g id="trees"></g></g><g id="backgroundLayer" pointer-events="none"></g><g id="gridLayer"><rect id="gridOverlay" width="120" height="80" fill="url(#metricGrid)" pointer-events="none"/><rect id="fineGrid" width="120" height="80" fill="url(#smallGrid)" pointer-events="none" visibility="hidden"/></g><g id="bufferLayer"></g><g id="standLayer"></g><g id="lineLayer"></g><g id="labelLayer"></g><g id="handleLayer"></g><g id="measurementLayer" pointer-events="none"></g><g id="mapDecor" pointer-events="none"><g transform="translate(112 6)"><path d="M0 5V0L-1.3 2.2 0 1.4 1.3 2.2 0 0" fill="#45604e" stroke="#45604e" stroke-width=".12"/><text y="-1" text-anchor="middle" font-size="1.6" fill="#45604e" font-weight="bold">N</text></g></g></g><g id="boxLayer" pointer-events="none"></g></svg>
+      <div id="scaleRuler" class="scaleRuler"><span id="scaleText"></span><div id="scaleLine"></div></div>
+      <div id="overviewCard" class="overviewCard">
+        <div class="overviewTitle"><strong>Mini-mappa</strong><button id="overviewClose" type="button" aria-label="Nascondi mini-mappa">×</button></div>
+        <svg id="overview" viewBox="0 0 120 80" tabindex="0" aria-label="Mini-mappa: clicca o trascina per navigare, frecce per spostarti"><g id="overviewWorld"><use id="overviewPark" href="#park"/><use id="overviewBackground" href="#backgroundLayer"/><g id="overviewStands"></g></g><rect id="overviewWindow" fill="#397e65" fill-opacity=".08" stroke="#173d32" stroke-width="1.5" vector-effect="non-scaling-stroke" pointer-events="none"/></svg>
+      </div>
+    </div>
+
+    <div class="mapfoot">
+      <div class="legend">
+        <span><i class="swatch"></i>Conforme</span>
+        <span><i class="swatch red"></i>Fuori regola</span>
+        <span><i class="swatch buf"></i>Fascia di rispetto</span>
+        <span id="scale">Griglia 5 m · scala metrica</span>
+      </div>
+      <div class="footcontrols">
+        <div class="tgroup" role="group" aria-labelledby="viewToolsLabel">
+          <span id="viewToolsLabel" class="small">Orientamento vista</span>
+          <button id="viewLeft" type="button" class="icon" aria-label="Ruota la vista di −15°" title="Ruota la vista di −15°">↶</button>
+          <input id="viewAngle" type="number" step="1" value="0" aria-label="Angolo della vista in gradi" class="angle">
+          <button id="viewRight" type="button" class="icon" aria-label="Ruota la vista di +15°" title="Ruota la vista di +15°">↷</button>
+          <button id="viewReset" type="button" title="Riporta la vista a 0°">0°</button>
+        </div>
+        <button id="overviewToggle" type="button" class="active" aria-pressed="true">Mini-mappa</button>
+      </div>
+    </div>
+  </div>
+
+  <aside class="panel right" aria-label="Selezione, verifica ed elenco">
+    <section>
+      <div class="sectiontitle"><h2>Selezione</h2><span id="selectedId" class="small" aria-live="polite">—</span></div>
+
+      <div id="noSelection" class="empty">
+        <p>Clicca uno stand sulla mappa o nell’elenco per modificarlo. Ctrl/Cmd + clic per selezionarne più di uno.</p>
+        <div class="row"><button id="allSelect" type="button">Seleziona tutti</button><button id="boxModeAlt" type="button">Selezione a riquadro</button></div>
+      </div>
+
+      <div id="inspector" class="hidden">
+        <div class="field"><label for="editCode">Codice stand</label><input id="editCode" maxlength="32" placeholder="D-1"></div>
+        <div class="field"><label for="exhibitor">Espositore / nome</label><input id="exhibitor" maxlength="100" placeholder="Nome espositore"></div>
+        <label class="check check-block"><input type="checkbox" id="lockStand"> Blocca posizione, misure e rotazione</label>
+        <div class="two">
+          <div class="field"><label for="editW">Larghezza (m)</label><input id="editW" type="number" min="0.5" max="100" step="0.1"></div>
+          <div class="field"><label for="editH">Profondità (m)</label><input id="editH" type="number" min="0.5" max="100" step="0.1"></div>
+          <div class="field"><label for="editX">Centro X (m)</label><input id="editX" type="number" step="0.1"></div>
+          <div class="field"><label for="editY">Centro Y (m)</label><input id="editY" type="number" step="0.1"></div>
+        </div>
+        <div class="field">
+          <label for="editA">Rotazione (°)</label>
+          <div class="row nowrap">
+            <button id="rotLeft" type="button" title="Ruota di −15 gradi" aria-label="Ruota di −15 gradi">−15°</button>
+            <input id="editA" type="number" step="1">
+            <button id="rotRight" type="button" title="Ruota di +15 gradi" aria-label="Ruota di +15 gradi">+15°</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="snap">Scatti angolari con il mouse</label>
+          <select id="snap"><option value="0">Liberi</option><option value="5">5°</option><option value="15">15°</option></select>
+        </div>
+        <p class="small">Trascina la maniglia circolare, oppure tieni premuto R e muovi il mouse.</p>
+        <div class="field spaced-top">
+          <label for="standColor">Colore stand (se conforme)</label>
+          <div class="row"><input id="standColor" type="color" value="#6897af" class="colorinput"><button id="colorReset" type="button">Predefinito</button></div>
+        </div>
+        <div id="nearest" class="status neutral" aria-live="polite"></div>
+        <div class="row">
+          <button id="duplicate" type="button">Duplica</button>
+          <button id="series" type="button">Duplica in serie…</button>
+          <button id="delete" type="button" class="danger">Elimina</button>
+        </div>
+      </div>
+
+      <div id="groupSection" class="hidden">
+        <p id="groupCount" class="small" aria-live="polite"></p>
+        <div class="field">
+          <label for="alignMode">Allinea (assi della vista)</label>
+          <div class="row nowrap">
+            <select id="alignMode">
+              <option value="left">Bordi sinistri</option><option value="right">Bordi destri</option>
+              <option value="top">Bordi superiori</option><option value="bottom">Bordi inferiori</option>
+              <option value="x">Centri verticali</option><option value="y">Centri orizzontali</option>
+              <option value="angle">Orientamento del primo stand</option>
+            </select>
+            <button id="alignGroup" type="button">Allinea</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="groupColor">Colore</label>
+          <div class="row"><input id="groupColor" type="color" value="#6897af" class="colorinput"><button id="applyGroupColor" type="button">Applica</button><button id="resetGroupColor" type="button">Predefinito</button></div>
+        </div>
+        <div class="row">
+          <button id="groupLock" type="button">Blocca</button>
+          <button id="groupUnlock" type="button">Sblocca</button>
+          <button id="renumber" type="button">Rinumera…</button>
+        </div>
+        <div class="row spaced-top">
+          <button id="clearSelect" type="button">Deseleziona</button>
+          <button id="groupDelete" type="button" class="danger">Elimina</button>
+        </div>
+        <p class="small spaced-top">Gli stand bloccati restano fermi durante spostamenti e allineamenti.</p>
+      </div>
+    </section>
+
+    <section>
+      <div class="sectiontitle"><h2>Verifica distanze</h2><span class="small" id="limitLabel">≥ 1,50 m</span></div>
+      <div id="overall" class="status" aria-live="polite"></div>
+      <div id="violations" class="violations"></div>
+      <p class="small spaced-top">Clicca una violazione per selezionare e inquadrare i due stand.</p>
+    </section>
+
+    <section>
+      <div class="sectiontitle"><h2>Elenco stand</h2><span id="listCount" class="small"></span></div>
+      <input id="search" type="search" placeholder="Cerca codice o espositore…" aria-label="Cerca stand per codice o espositore">
+      <details class="filters" id="filtersBox">
+        <summary>Filtri e ordinamento <span id="filterBadge" class="badge hidden"></span></summary>
+        <div class="filtertools">
+          <select id="sectorFilter" aria-label="Filtra per settore"><option value="">Tutti i settori</option></select>
+          <select id="statusFilter" aria-label="Filtra per stato">
+            <option value="">Tutti gli stati</option><option value="bad">Fuori regola</option><option value="good">Conformi</option>
+            <option value="locked">Bloccati</option><option value="unlocked">Sbloccati</option>
+            <option value="assigned">Con espositore</option><option value="unassigned">Senza espositore</option>
+          </select>
+          <select id="sortFilter" aria-label="Ordina elenco">
+            <option value="code">Ordina per codice</option><option value="name">Ordina per espositore</option><option value="original">Ordine di inserimento</option>
+          </select>
+          <label class="check"><input id="dimOthers" type="checkbox"> Attenua in mappa gli stand esclusi</label>
+          <button id="clearFilters" type="button">Azzera filtri</button>
+          <p class="small">Il settore è il prefisso del codice (es. D-22). I filtri non escludono stand dal controllo delle distanze.</p>
+        </div>
+      </details>
+      <button id="selectResults" type="button" class="full spaced-top">Seleziona i risultati</button>
+      <div id="standList" class="standlist"></div>
+    </section>
+  </aside>
+</main>
+
+<footer class="footer">
+  <p>Il controllo verifica solo le distanze tra stand: non certifica la sicurezza dell’allestimento e non considera alberi, percorsi, tiranti o altri ingombri. Salva il progetto in JSON prima di chiudere la pagina. Premi <kbd>?</kbd> per guida e scorciatoie. · Versione 2.3</p>
+</footer>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<dialog id="helpDialog" aria-labelledby="helpTitle" class="wide">
+  <h2 id="helpTitle">Guida rapida e scorciatoie</h2>
+  <div class="helpgrid">
+    <section>
+      <h3>Selezione</h3>
+      <dl>
+        <dt>Clic</dt><dd>seleziona uno stand</dd>
+        <dt><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + clic</dt><dd>aggiunge o toglie dalla selezione</dd>
+        <dt>Riquadro</dt><dd>seleziona gli stand con il centro nel riquadro</dd>
+        <dt><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>A</kbd></dt><dd>seleziona tutti</dd>
+        <dt><kbd>Esc</kbd></dt><dd>deseleziona o esce dallo strumento attivo</dd>
+      </dl>
+    </section>
+    <section>
+      <h3>Spostare e ruotare</h3>
+      <dl>
+        <dt>Trascina</dt><dd>sposta lo stand o l’intera selezione (mouse o dito)</dd>
+        <dt>Frecce</dt><dd>sposta di 0,25 m · con <kbd>Maiusc</kbd> di 1 m</dd>
+        <dt><kbd>R</kbd> + mouse</dt><dd>ruota lo stand selezionato (rilascia R per confermare)</dd>
+        <dt>Maniglia</dt><dd>il cerchio sopra lo stand selezionato lo ruota</dd>
+      </dl>
+    </section>
+    <section>
+      <h3>Navigare</h3>
+      <dl>
+        <dt>Rotella</dt><dd>zoom</dd>
+        <dt><kbd>Spazio</kbd> + trascina</dt><dd>sposta la mappa (anche <kbd>Maiusc</kbd> + trascina, tasto centrale o «Sposta mappa»)</dd>
+        <dt><kbd>R</kbd> + mouse</dt><dd>in «Sposta mappa» ruota l’intera vista</dd>
+        <dt><kbd>/</kbd></dt><dd>cerca uno stand</dd>
+        <dt>Mini-mappa</dt><dd>clic, trascinamento o frecce</dd>
+      </dl>
+    </section>
+    <section>
+      <h3>Modifica</h3>
+      <dl>
+        <dt><kbd>Canc</kbd> / <kbd>Backspace</kbd></dt><dd>elimina gli stand selezionati</dd>
+        <dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>annulla</dd>
+        <dt><kbd>Ctrl</kbd> + <kbd>Maiusc</kbd> + <kbd>Z</kbd></dt><dd>ripristina (anche <kbd>Ctrl</kbd> + <kbd>Y</kbd>)</dd>
+        <dt><kbd>?</kbd></dt><dd>apre questa guida</dd>
+      </dl>
+    </section>
+  </div>
+  <p class="notice">Il file JSON scaricato con «Salva progetto» è il salvataggio principale. Il recupero locale è una copia di emergenza nel browser, non un archivio. Il controllo non certifica la sicurezza dell’allestimento.</p>
+  <div class="row dialogactions"><button type="button" class="primary" data-close>Chiudi</button></div>
+</dialog>
+
+<dialog id="importDialog" aria-labelledby="importTitle">
+  <form method="dialog">
+    <h2 id="importTitle">Nuova planimetria</h2>
+    <p>Il progetto contiene già <strong id="importCount"></strong>. Cosa vuoi farne?</p>
+    <p class="small">Gli stand conservati mantengono le coordinate in metri. Potrai comunque annullare con Ctrl+Z.</p>
+    <div class="row dialogactions">
+      <button value="keep" class="primary">Conserva gli stand</button>
+      <button value="clear" class="danger">Elimina gli stand</button>
+      <button value="cancel">Annulla importazione</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="recoveryDialog" aria-labelledby="recoveryTitle">
+  <form method="dialog">
+    <h2 id="recoveryTitle">Copia di recupero disponibile</h2>
+    <p id="recoveryInfo"></p>
+    <p class="small">Finché non scegli, il recupero automatico resta sospeso per non sovrascrivere questa copia. Potrai decidere anche più tardi dall’indicatore «Recupero» in alto.</p>
+    <div class="row dialogactions">
+      <button value="recover" class="primary">Recupera</button>
+      <button value="discard" class="danger">Scarta la copia</button>
+      <button value="later">Decidi dopo</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="seriesDialog" aria-labelledby="seriesTitle">
+  <form id="seriesForm">
+    <h2 id="seriesTitle">Duplicazione in serie</h2>
+    <p class="small" id="seriesSource"></p>
+    <div class="field"><label for="seriesCount">Numero di copie aggiuntive</label><input id="seriesCount" type="number" min="1" max="299" value="5"></div>
+    <div class="field"><label for="seriesGap">Distanza tra bordi (m)</label><input id="seriesGap" type="number" min="0" max="1000" step="any" value="1.5"></div>
+    <div class="field">
+      <label for="seriesDir">Direzione rispetto allo stand</label>
+      <select id="seriesDir"><option value="right">Destra (asse larghezza)</option><option value="left">Sinistra</option><option value="down">Giù (asse profondità)</option><option value="up">Su</option></select>
+    </div>
+    <p id="seriesPreview" class="status neutral" aria-live="polite"></p>
+    <div class="row dialogactions"><button id="seriesApply" type="submit" class="primary">Crea copie</button><button type="button" data-close>Annulla</button></div>
+  </form>
+</dialog>
+
+<dialog id="renumberDialog" aria-labelledby="renumberTitle">
+  <form id="renumberForm">
+    <h2 id="renumberTitle">Rinumera stand</h2>
+    <p class="small">Segue l’ordine di selezione; per il riquadro e «Seleziona tutti» vale l’ordine di inserimento. Gli altri codici restano invariati.</p>
+    <div class="field"><label for="renPrefix">Prefisso</label><input id="renPrefix" maxlength="20" placeholder="D"></div>
+    <div class="two">
+      <div class="field"><label for="renStart">Numero iniziale</label><input id="renStart" type="number" min="1" max="999999" value="1"></div>
+      <div class="field"><label for="renPad">Cifre minime</label><input id="renPad" type="number" min="1" max="6" value="1"></div>
+    </div>
+    <p id="renPreview" class="status neutral" aria-live="polite"></p>
+    <div class="row dialogactions"><button id="renApply" type="submit" class="primary">Applica codici</button><button type="button" data-close>Annulla</button></div>
+  </form>
+</dialog>
+
+<dialog id="scaleDialog" aria-labelledby="scaleTitle" class="medium">
+  <form id="scaleForm">
+    <h2 id="scaleTitle">Calibrazione planimetria</h2>
+    <p id="scaleSource" class="small"></p>
+    <div class="field">
+      <label for="calMethod">Metodo di calibrazione</label>
+      <select id="calMethod"><option value="points">Una o più distanze note (multipunto)</option><option value="ratio">Scala di stampa (1:N)</option><option value="dimensions">Dimensione reale della planimetria</option></select>
+    </div>
+    <div id="pointsFields">
+      <p>Seleziona due punti sulla mappa e inserisci la distanza reale. Puoi aggiungere altre misure prima di applicare una scala unica, stimata con maggiore peso alle distanze lunghe.</p>
+      <button id="reuseRefs" type="button" class="full hidden spaced-top">Rivedi le misure salvate</button>
+    </div>
+    <div id="ratioFields" class="hidden">
+      <div class="field">
+        <label for="scaleRatio">Scala di stampa (1:N)</label>
+        <div class="row nowrap"><strong>1 :</strong><input id="scaleRatio" type="number" min="1" step="any" value="500" list="ratioOptions"></div>
+        <datalist id="ratioOptions"><option value="50"><option value="100"><option value="200"><option value="250"><option value="500"><option value="1000"><option value="2000"><option value="2500"><option value="5000"><option value="10000"></datalist>
+      </div>
+      <div class="row tight">
+        <button type="button" data-ratio="100">1:100</button><button type="button" data-ratio="500">1:500</button><button type="button" data-ratio="1000">1:1000</button><button type="button" data-ratio="5000">1:5000</button>
+      </div>
+      <div class="field">
+        <label for="paperMethod">Riferimento fisico della tavola</label>
+        <select id="paperMethod"><option value="paper">Formato / dimensioni originali (mm)</option><option value="dpi">Risoluzione originale (DPI)</option><option value="auto">Dimensioni fisiche rilevate dal file</option></select>
+      </div>
+      <div id="paperFields">
+        <div class="two">
+          <div class="field"><label for="paperFormat">Formato originale</label><select id="paperFormat"><option value="custom">Personalizzato</option><option>A4</option><option>A3</option><option>A2</option><option>A1</option><option>A0</option></select></div>
+          <div class="field"><label for="paperOrientation">Orientamento</label><select id="paperOrientation"><option value="landscape">Orizzontale</option><option value="portrait">Verticale</option></select></div>
+        </div>
+        <div class="two">
+          <div class="field"><label for="paperWidth">Larghezza (mm)</label><input id="paperWidth" type="number" min="0.01" step="any" placeholder="Es. 420"></div>
+          <div class="field"><label for="paperHeight">Altezza (mm, opz.)</label><input id="paperHeight" type="number" min="0.01" step="any" placeholder="Es. 297"></div>
+        </div>
+      </div>
+      <div id="dpiFields" class="hidden">
+        <div class="two">
+          <div class="field"><label for="sourcePixels">Larghezza originale (px)</label><input id="sourcePixels" type="number" min="1" step="1"></div>
+          <div class="field"><label for="sourceDpi">Risoluzione originale (DPI)</label><input id="sourceDpi" type="number" min="1" step="any" placeholder="Es. 300"></div>
+        </div>
+        <p class="small">Usa i DPI della tavola originale, non quelli del monitor. La larghezza in pixel è quella prima dell’eventuale riduzione interna.</p>
+      </div>
+      <p id="autoPaper" class="small hidden"></p>
+      <p class="small">La scala è valida solo se il file rappresenta l’intera tavola originale, senza ritagli o deformazioni. Verificala con il righello.</p>
+    </div>
+    <div id="dimensionFields" class="hidden">
+      <div class="field"><label for="realAxis">Dimensione nota dell’intera immagine</label><select id="realAxis"><option value="width">Larghezza</option><option value="height">Altezza</option></select></div>
+      <div class="field"><label for="realMeters">Dimensione reale (m)</label><input id="realMeters" type="number" min="0.01" step="any" placeholder="Es. 350"></div>
+    </div>
+    <div id="scalePreview" class="status neutral hidden" aria-live="polite"></div>
+    <p class="small">Le coordinate, le dimensioni e gli angoli degli stand non cambiano: viene modificata solo la scala dello sfondo.</p>
+    <div class="row dialogactions"><button id="scaleApply" type="submit" class="primary">Seleziona i punti</button><button id="scaleCancel" type="button">Annulla</button></div>
+  </form>
+</dialog>
+
+<dialog id="calDialog" aria-labelledby="calTitle" class="wide">
+  <form id="calForm">
+    <h2 id="calTitle">Calibrazione metrica multipunto</h2>
+    <p class="small">Aggiungi distanze reali note, preferibilmente lunghe e distribuite sulla mappa. Le misure più lunghe pesano di più. Gli stand non cambiano dimensioni o posizione.</p>
+    <div id="pendingRef" class="field spaced-top"><label for="calMeters">Distanza reale della nuova coppia di punti (m)</label><input id="calMeters" type="number" min="0.01" step="any" placeholder="Es. 50"></div>
+    <div id="refRows" class="refrows"></div>
+    <div id="refSummary" class="status neutral" aria-live="polite"></div>
+    <div class="row dialogactions"><button id="calOk" type="submit" class="primary">Applica scala</button><button id="calMore" type="button">Aggiungi un’altra misura</button><button id="calCancel" type="button">Scarta nuova misura</button></div>
+    <p class="small spaced-top">Uno scostamento superiore al 2% è evidenziato come avviso indicativo, non come tolleranza di sicurezza. Nessuna misura viene esclusa automaticamente. Verifica il risultato con riferimenti indipendenti.</p>
+  </form>
+</dialog>
+</body>
+</html>
