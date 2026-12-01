@@ -2539,11 +2539,15 @@ overviewSvg.addEventListener('keydown', e => {
 });
 if (window.ResizeObserver) new ResizeObserver(() => overviewView()).observe(svg);
 else window.addEventListener('resize', overviewView);
-// Image export: a clean PNG of the plan (background, stand footprints and codes), oriented like the view.
+// Image export: a clean JPEG/PNG of the plan (background, stand footprints and codes), oriented like the view.
 // Indicators (buffers, grid, distances, selection, tools) are deliberately left out.
 const EXPORT_MAX_PIXELS = 16e6;
 function exportArea() {
   return document.querySelector('input[name="exportArea"]:checked')?.value || 'all';
+}
+// JPEG is the default (much lighter); PNG keeps the codes perfectly sharp.
+function exportFormat() {
+  return document.querySelector('input[name="exportFormat"]:checked')?.value === 'png' ? 'png' : 'jpeg';
 }
 // Rectangle to export, in view (rotated) coordinates, i.e. metres.
 function exportRect(area) {
@@ -2680,10 +2684,13 @@ function exportPreview() {
   $('exportPreview').textContent =
     `${w} × ${h} px · area ${fmt(rect.w, 1)} × ${fmt(rect.h, 1)} m` +
     (reduced ? ' · risoluzione ridotta al limite di 16 megapixel' : '') +
+    (exportFormat() === 'png' ? ' · PNG: massima nitidezza, file più pesante' : '') +
     (b && !b.calibrated ? ' · Scala provvisoria: la barra di scala è indicativa.' : '');
+  $('exportApply').textContent = exportFormat() === 'png' ? 'Scarica PNG' : 'Scarica JPEG';
 }
 async function exportImage() {
   const rect = exportRect(exportArea()),
+    format = exportFormat(),
     { w, h } = exportSize(rect, +$('exportSize').value),
     svgText = new XMLSerializer().serializeToString(buildExportSvg(rect, w, h)),
     url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
@@ -2700,11 +2707,11 @@ async function exportImage() {
     ctx.drawImage(img, 0, 0, w, h);
     if ($('exportScale').checked) drawScaleBar(ctx, w, h, rect.w / w);
     const blob = await new Promise((resolve, reject) =>
-      canvas.toBlob(b => (b ? resolve(b) : reject(Error('memoria insufficiente'))), 'image/png'),
+      canvas.toBlob(b => (b ? resolve(b) : reject(Error('memoria insufficiente'))), `image/${format}`, 0.9),
     );
-    download(filename() + '.png', blob);
+    download(filename() + (format === 'png' ? '.png' : '.jpg'), blob);
     $('exportDialog').close();
-    notify(`Immagine esportata: ${w} × ${h} px.`);
+    notify(`Immagine esportata (${format.toUpperCase()}): ${w} × ${h} px.`);
   } catch (e) {
     notify('Esportazione non riuscita: ' + (e?.message || e));
   } finally {

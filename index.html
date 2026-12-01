@@ -23,7 +23,7 @@
     <button id="loadBtn" type="button">Apri progetto</button>
     <button id="saveBtn" type="button" class="primary">Salva progetto ↓</button>
     <button id="csvBtn" type="button">Esporta CSV</button>
-    <button id="imageBtn" type="button" title="Esporta la mappa con gli stand come immagine PNG">Esporta immagine</button>
+    <button id="imageBtn" type="button" title="Esporta la mappa con gli stand come immagine JPEG o PNG">Esporta immagine</button>
     <button id="printBtn" type="button">Stampa / PDF</button>
     <button id="helpBtn" type="button" class="icon" aria-label="Guida e scorciatoie da tastiera" title="Guida e scorciatoie (?)">?</button>
     <input type="file" id="file" accept=".json,application/json" hidden>
@@ -338,7 +338,7 @@
         <dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>annulla</dd>
         <dt><kbd>Ctrl</kbd> + <kbd>Maiusc</kbd> + <kbd>Z</kbd></dt><dd>ripristina (anche <kbd>Ctrl</kbd> + <kbd>Y</kbd>)</dd>
         <dt><kbd>?</kbd></dt><dd>apre questa guida</dd>
-        <dt>Esporta immagine</dt><dd>PNG pulito della planimetria con stand e codici, senza indicatori</dd>
+        <dt>Esporta immagine</dt><dd>JPEG o PNG pulito della planimetria con stand e codici, senza indicatori</dd>
       </dl>
     </section>
   </div>
@@ -349,12 +349,19 @@
 <dialog id="exportDialog" aria-labelledby="exportTitle">
   <form id="exportForm">
     <h2 id="exportTitle">Esporta immagine</h2>
-    <p class="small">PNG essenziale con planimetria, stand e codici, senza fasce di rispetto, griglia o distanze.</p>
+    <p class="small">Immagine essenziale con planimetria, stand e codici, senza fasce di rispetto, griglia o distanze.</p>
     <fieldset class="field">
       <legend class="field-label">Area</legend>
       <div class="radiorow">
         <label class="check"><input type="radio" name="exportArea" value="all" checked> Intera planimetria</label>
         <label class="check"><input type="radio" name="exportArea" value="view"> Vista attuale</label>
+      </div>
+    </fieldset>
+    <fieldset class="field">
+      <legend class="field-label">Formato</legend>
+      <div class="radiorow">
+        <label class="check"><input type="radio" name="exportFormat" value="jpeg" checked> JPEG (file più leggero)</label>
+        <label class="check"><input type="radio" name="exportFormat" value="png"> PNG (massima nitidezza)</label>
       </div>
     </fieldset>
     <div class="field">
@@ -363,7 +370,7 @@
     </div>
     <label class="check check-block"><input id="exportScale" type="checkbox" checked> Includi barra di scala</label>
     <p id="exportPreview" class="status neutral" aria-live="polite"></p>
-    <div class="row dialogactions"><button id="exportApply" type="submit" class="primary">Scarica PNG</button><button type="button" data-close>Annulla</button></div>
+    <div class="row dialogactions"><button id="exportApply" type="submit" class="primary">Scarica JPEG</button><button type="button" data-close>Annulla</button></div>
   </form>
 </dialog>
 

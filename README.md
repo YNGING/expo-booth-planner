@@ -11,7 +11,7 @@ Funziona interamente nel browser: nessun server, nessun account, i dati restano 
 - Operazioni di gruppo: allineamento, rinumerazione, colore, blocco, duplicazione in serie.
 - Ricerca e filtri, mini-mappa, righello, rotazione della vista.
 - Salvataggio/apertura del progetto in JSON, esportazione CSV, stampa / PDF.
-- Esportazione della mappa in PNG «pulito» (planimetria, stand e codici, barra di scala), intera o della vista attuale.
+- Esportazione della mappa in JPEG (predefinito) o PNG, «pulita» (planimetria, stand e codici, barra di scala), intera o della vista attuale.
 - Copia di emergenza automatica nel browser (IndexedDB).
 
 Premi `?` nell'applicazione per la guida rapida e le scorciatoie da tastiera.
