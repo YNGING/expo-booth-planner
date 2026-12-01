@@ -80,7 +80,7 @@ input {
   color: var(--ink);
   background: #fff;
 }
-input[type='checkbox'] { width: auto; accent-color: var(--green); }
+input[type='checkbox'], input[type='radio'] { width: auto; margin: 0; accent-color: var(--green); }
 input[type='number'] { font-variant-numeric: tabular-nums; }
 input[type='range'] { padding: 0; accent-color: var(--green); }
 input:disabled { background: #f0f2f0; }
@@ -103,9 +103,10 @@ select {
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .check { display: flex; gap: 7px; align-items: center; font-size: 12px; margin-top: 10px; }
 .check-block { margin: 0 0 12px; }
-.check-note { margin: 3px 0 0 22px; }
-fieldset.field { border: 0; padding: 0; margin: 0 0 10px; }
-fieldset.field .check { margin-top: 6px; }
+fieldset.field { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
+fieldset.field legend { padding: 0; margin-bottom: 6px; }
+.radiorow { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.radiorow .check { margin: 0; font-size: 13px; }
 .spaced { margin: 8px 0; }
 .spaced-top { margin-top: 10px; }
 .spacer { flex: 1; }
