@@ -23,6 +23,7 @@
     <button id="loadBtn" type="button">Apri progetto</button>
     <button id="saveBtn" type="button" class="primary">Salva progetto ↓</button>
     <button id="csvBtn" type="button">Esporta CSV</button>
+    <button id="imageBtn" type="button" title="Esporta la mappa con gli stand come immagine PNG">Esporta immagine</button>
     <button id="printBtn" type="button">Stampa / PDF</button>
     <button id="helpBtn" type="button" class="icon" aria-label="Guida e scorciatoie da tastiera" title="Guida e scorciatoie (?)">?</button>
     <input type="file" id="file" accept=".json,application/json" hidden>
@@ -100,7 +101,8 @@
       </div>
       <p id="minimumHint" class="small">Misurata tra i perimetri reali, anche con stand ruotati. Una distanza uguale al limite è ammessa.</p>
       <label class="check"><input id="buffers" type="checkbox" checked> Mostra fasce di rispetto</label>
-      <label class="check"><input id="lines" type="checkbox" checked> Mostra linee di violazione</label>
+      <label class="check"><input id="lines" type="checkbox" checked aria-describedby="linesHint"> Mostra le distanze fuori regola sulla mappa</label>
+      <p id="linesHint" class="small check-note">Per ogni coppia troppo vicina: segmento rosso tra i punti più vicini e distanza misurata («sovrapposti» se si toccano).</p>
       <label class="check"><input id="grid" type="checkbox" checked> Mostra griglia metrica</label>
     </section>
 
@@ -337,11 +339,31 @@
         <dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>annulla</dd>
         <dt><kbd>Ctrl</kbd> + <kbd>Maiusc</kbd> + <kbd>Z</kbd></dt><dd>ripristina (anche <kbd>Ctrl</kbd> + <kbd>Y</kbd>)</dd>
         <dt><kbd>?</kbd></dt><dd>apre questa guida</dd>
+        <dt>Esporta immagine</dt><dd>PNG pulito della planimetria con stand e codici, senza indicatori</dd>
       </dl>
     </section>
   </div>
   <p class="notice">Il file JSON scaricato con «Salva progetto» è il salvataggio principale. Il recupero locale è una copia di emergenza nel browser, non un archivio. Il controllo non certifica la sicurezza dell’allestimento.</p>
   <div class="row dialogactions"><button type="button" class="primary" data-close>Chiudi</button></div>
+</dialog>
+
+<dialog id="exportDialog" aria-labelledby="exportTitle">
+  <form id="exportForm">
+    <h2 id="exportTitle">Esporta immagine</h2>
+    <p class="small">Immagine PNG essenziale: planimetria con l’ingombro degli stand e il loro codice. Fasce di rispetto, griglia, distanze e selezione non vengono incluse.</p>
+    <fieldset class="field">
+      <legend class="field-label">Area</legend>
+      <label class="check"><input type="radio" name="exportArea" value="all" checked> Intera planimetria</label>
+      <label class="check"><input type="radio" name="exportArea" value="view"> Vista attuale</label>
+    </fieldset>
+    <div class="field">
+      <label for="exportSize">Risoluzione</label>
+      <select id="exportSize"><option value="2400">Standard (≈ 2400 px sul lato lungo)</option><option value="4800">Alta (≈ 4800 px sul lato lungo)</option></select>
+    </div>
+    <label class="check check-block"><input id="exportScale" type="checkbox" checked> Includi barra di scala</label>
+    <p id="exportPreview" class="status neutral" aria-live="polite"></p>
+    <div class="row dialogactions"><button id="exportApply" type="submit" class="primary">Scarica PNG</button><button type="button" data-close>Annulla</button></div>
+  </form>
 </dialog>
 
 <dialog id="importDialog" aria-labelledby="importTitle">

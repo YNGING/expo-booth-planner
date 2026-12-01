@@ -103,6 +103,9 @@ select {
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .check { display: flex; gap: 7px; align-items: center; font-size: 12px; margin-top: 10px; }
 .check-block { margin: 0 0 12px; }
+.check-note { margin: 3px 0 0 22px; }
+fieldset.field { border: 0; padding: 0; margin: 0 0 10px; }
+fieldset.field .check { margin-top: 6px; }
 .spaced { margin: 8px 0; }
 .spaced-top { margin-top: 10px; }
 .spacer { flex: 1; }
@@ -315,6 +318,7 @@ details.subtle[open] > summary { margin-bottom: 4px; }
 .nearline { stroke: #204f3c; stroke-width: 1.7; vector-effect: non-scaling-stroke; pointer-events: none; }
 .neartext { font-size: 1.5px; font-weight: 750; fill: var(--green-dark); stroke: #fff; stroke-width: 0.65; paint-order: stroke; text-anchor: middle; pointer-events: none; }
 .neartext.bad { fill: #a12f2b; }
+.viodot { fill: #bd3e37; stroke: #fff; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
 .rotatehandle { cursor: crosshair; stroke: #173b57; stroke-width: 1.6; vector-effect: non-scaling-stroke; fill: #fff; }
 .rotatearm { stroke: #173b57; stroke-width: 1.3; vector-effect: non-scaling-stroke; pointer-events: none; }
 #boxLayer rect { fill: #3278b5; fill-opacity: 0.13; stroke: #28649a; stroke-width: 1.5; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; }

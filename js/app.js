@@ -377,34 +377,25 @@ function mapDraw() {
       dim.textContent = `${round(s.w, 1)}×${round(s.h, 1)}`;
     }
   }
-  if ($('lines').checked)
-    for (const p of bad.slice(0, 160))
-      make('line', { x1: p.p[0], y1: p.p[1], x2: p.q[0], y2: p.q[1], class: 'violine' }, ll);
-  if (near) {
-    const isBad = near.d < project.minimum - EPS;
-    make(
-      'line',
-      { x1: near.p[0], y1: near.p[1], x2: near.q[0], y2: near.q[1], class: isBad ? 'violine' : 'nearline' },
-      ll,
-    );
-    const t = make(
-      'text',
-      {
-        x: (near.p[0] + near.q[0]) / 2,
-        y: (near.p[1] + near.q[1]) / 2 - 0.7,
-        class: 'neartext' + (isBad ? ' bad' : ''),
-      },
-      labels,
-    );
-    t.setAttribute(
-      'transform',
-      `rotate(${-(project.viewAngle || 0)} ${(near.p[0] + near.q[0]) / 2} ${(near.p[1] + near.q[1]) / 2 - 0.7})`,
-    );
-    t.textContent = fmt(near.d) + ' m';
-  }
+  // Violations: segment between the closest points (centres when overlapping), end dots and a distance label.
+  // The selected stand's nearest-neighbour hint is drawn only when compliant, so that the checkbox alone
+  // controls every red marker on the map.
+  if ($('lines').checked) for (const p of bad.slice(0, 160)) drawGap(p, true, ll, labels);
+  if (near && near.d >= project.minimum - EPS) drawGap(near, false, ll, labels);
   drawHandle();
   applyDim();
   overviewDraw();
+}
+function drawGap(p, isBad, lineLayer, labelLayer) {
+  const overlap = p.d < EPS,
+    mx = (p.p[0] + p.q[0]) / 2,
+    my = (p.p[1] + p.q[1]) / 2 - 0.7;
+  make('line', { x1: p.p[0], y1: p.p[1], x2: p.q[0], y2: p.q[1], class: isBad ? 'violine' : 'nearline' }, lineLayer);
+  if (isBad && !overlap)
+    for (const [x, y] of [p.p, p.q]) make('circle', { cx: x, cy: y, r: 0.22, class: 'viodot' }, lineLayer);
+  const t = make('text', { x: mx, y: my, class: 'neartext' + (isBad ? ' bad' : '') }, labelLayer);
+  t.setAttribute('transform', `rotate(${-(project.viewAngle || 0)} ${mx} ${my})`);
+  t.textContent = overlap ? 'sovrapposti' : fmt(p.d) + ' m';
 }
 // Re-render a list of buttons without losing keyboard focus on the item the user was on.
 function renderKeepingFocus(container, html, attr) {
@@ -1332,7 +1323,7 @@ window.addEventListener('blur', () => {
   spaceDown = false;
 });
 function download(name, content, type) {
-  const url = URL.createObjectURL(new Blob([content], { type })),
+  const url = URL.createObjectURL(content instanceof Blob ? content : new Blob([content], { type })),
     a = document.createElement('a');
   a.href = url;
   a.download = name;
@@ -2548,6 +2539,192 @@ overviewSvg.addEventListener('keydown', e => {
 });
 if (window.ResizeObserver) new ResizeObserver(() => overviewView()).observe(svg);
 else window.addEventListener('resize', overviewView);
+// Image export: a clean PNG of the plan (background, stand footprints and codes), oriented like the view.
+// Indicators (buffers, grid, distances, selection, tools) are deliberately left out.
+const EXPORT_MAX_PIXELS = 16e6;
+function exportArea() {
+  return document.querySelector('input[name="exportArea"]:checked')?.value || 'all';
+}
+// Rectangle to export, in view (rotated) coordinates, i.e. metres.
+function exportRect(area) {
+  if (area === 'view') {
+    const r = svg.getBoundingClientRect();
+    if (r.width && r.height) {
+      const p = screenPoint({ clientX: r.left, clientY: r.top }),
+        q = screenPoint({ clientX: r.right, clientY: r.bottom });
+      return { x: p.x, y: p.y, w: q.x - p.x, h: q.y - p.y };
+    }
+    return { ...view };
+  }
+  const b = bounds(),
+    r = rectViewBounds([[0, 0], [b.w, 0], [b.w, b.h], [0, b.h], ...project.stands.flatMap(s => geom(s).p)]),
+    m = Math.max(r.maxX - r.minX, r.maxY - r.minY) * 0.02;
+  return { x: r.minX - m, y: r.minY - m, w: r.maxX - r.minX + 2 * m, h: r.maxY - r.minY + 2 * m };
+}
+function exportSize(rect, longSide) {
+  const k = longSide / Math.max(rect.w, rect.h);
+  let w = Math.round(rect.w * k),
+    h = Math.round(rect.h * k);
+  const reduced = w * h > EXPORT_MAX_PIXELS;
+  if (reduced) {
+    const f = Math.sqrt(EXPORT_MAX_PIXELS / (w * h));
+    w = Math.floor(w * f);
+    h = Math.floor(h * f);
+  }
+  return { w: Math.max(1, w), h: Math.max(1, h), reduced };
+}
+// Stand-alone SVG with inline styles (page CSS does not apply once the SVG is rasterised).
+function buildExportSvg(rect, w, h) {
+  const a = project.viewAngle || 0,
+    b = project.background,
+    dim = bounds(),
+    strokeMeters = ((1.25 * Math.max(w, h)) / 2400) * (rect.w / w);
+  const root = make('svg', {
+    viewBox: `${rect.x} ${rect.y} ${rect.w} ${rect.h}`,
+    width: w,
+    height: h,
+    'font-family': 'Inter, system-ui, -apple-system, "Segoe UI", Arial, sans-serif',
+  });
+  const world = make('g', { transform: `rotate(${a})` }, root);
+  if (b)
+    make(
+      'image',
+      { href: b.data, x: 0, y: 0, width: dim.w, height: dim.h, opacity: b.opacity, preserveAspectRatio: 'none' },
+      world,
+    );
+  else {
+    make('defs', {}, root).append($('tree').cloneNode(true));
+    world.append($('park').cloneNode(true), $('mapDecor').cloneNode(true));
+  }
+  const labels = make('g', {}, world);
+  for (const s of project.stands) {
+    const g = make('g', { transform: `translate(${s.x} ${s.y}) rotate(${s.a})` }, world);
+    make(
+      'rect',
+      {
+        x: -s.w / 2,
+        y: -s.h / 2,
+        width: s.w,
+        height: s.h,
+        fill: s.color || '#6897af',
+        'fill-opacity': 0.92,
+        stroke: '#32566b',
+        'stroke-width': strokeMeters,
+      },
+      g,
+    );
+    const c = code(s.id),
+      fs = Math.min(1.65, Math.max(0.35, s.w / (Math.max(c.length, 3) * 0.65)));
+    make(
+      'text',
+      {
+        x: s.x,
+        y: s.y + fs * 0.35,
+        transform: `rotate(${-a} ${s.x} ${s.y})`,
+        'font-size': fs,
+        'font-weight': 700,
+        'text-anchor': 'middle',
+        fill: '#fff',
+        stroke: '#31566b',
+        'stroke-width': fs * 0.1,
+        'stroke-linejoin': 'round',
+        'paint-order': 'stroke',
+      },
+      labels,
+    ).textContent = c;
+  }
+  world.append(labels);
+  return root;
+}
+function drawScaleBar(ctx, w, h, metersPerPixel) {
+  const k = Math.max(w, h) / 2400,
+    target = w * 0.18 * metersPerPixel,
+    pow = 10 ** Math.floor(Math.log10(target)),
+    meters = [5, 2, 1].map(n => n * pow).find(n => n <= target) || pow,
+    len = meters / metersPerPixel,
+    provisional = project.background && !project.background.calibrated,
+    label =
+      fmt(meters, meters < 1 ? Math.min(6, Math.max(1, -Math.floor(Math.log10(meters)))) : 0) +
+      ' m' +
+      (provisional ? ' · scala provvisoria' : ''),
+    pad = 14 * k,
+    font = 26 * k,
+    tick = 9 * k;
+  ctx.font = `600 ${font}px system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
+  const boxW = Math.max(len, ctx.measureText(label).width) + 2 * pad,
+    boxH = pad + font + 8 * k + tick + pad,
+    x = 24 * k,
+    y = h - 24 * k - boxH;
+  ctx.fillStyle = 'rgba(255,255,255,0.93)';
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, boxW, boxH, 6 * k);
+  else ctx.rect(x, y, boxW, boxH);
+  ctx.fill();
+  ctx.fillStyle = '#20342f';
+  ctx.textBaseline = 'top';
+  ctx.fillText(label, x + pad, y + pad);
+  const by = y + boxH - pad;
+  ctx.strokeStyle = '#20342f';
+  ctx.lineWidth = 2 * k;
+  ctx.beginPath();
+  ctx.moveTo(x + pad, by - tick);
+  ctx.lineTo(x + pad, by);
+  ctx.lineTo(x + pad + len, by);
+  ctx.lineTo(x + pad + len, by - tick);
+  ctx.stroke();
+}
+function exportPreview() {
+  const rect = exportRect(exportArea()),
+    { w, h, reduced } = exportSize(rect, +$('exportSize').value),
+    b = project.background;
+  $('exportPreview').textContent =
+    `${w} × ${h} px · area ${fmt(rect.w, 1)} × ${fmt(rect.h, 1)} m` +
+    (reduced ? ' · risoluzione ridotta al limite di 16 megapixel' : '') +
+    (b && !b.calibrated ? ' · Scala provvisoria: la barra di scala è indicativa.' : '');
+}
+async function exportImage() {
+  const rect = exportRect(exportArea()),
+    { w, h } = exportSize(rect, +$('exportSize').value),
+    svgText = new XMLSerializer().serializeToString(buildExportSvg(rect, w, h)),
+    url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
+  $('exportApply').disabled = true;
+  notify('Generazione immagine…');
+  try {
+    const img = await decodeImage(url),
+      canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = project.background ? '#ffffff' : '#e8ede5';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    if ($('exportScale').checked) drawScaleBar(ctx, w, h, rect.w / w);
+    const blob = await new Promise((resolve, reject) =>
+      canvas.toBlob(b => (b ? resolve(b) : reject(Error('memoria insufficiente'))), 'image/png'),
+    );
+    download(filename() + '.png', blob);
+    $('exportDialog').close();
+    notify(`Immagine esportata: ${w} × ${h} px.`);
+  } catch (e) {
+    notify('Esportazione non riuscita: ' + (e?.message || e));
+  } finally {
+    URL.revokeObjectURL(url);
+    $('exportApply').disabled = false;
+  }
+}
+$('imageBtn').onclick = () => {
+  finishKey();
+  finishView();
+  closeMenus();
+  exportPreview();
+  $('exportDialog').showModal();
+};
+for (const el of document.querySelectorAll('#exportForm input, #exportForm select'))
+  el.addEventListener('change', exportPreview);
+$('exportForm').onsubmit = e => {
+  e.preventDefault();
+  exportImage();
+};
 // Recovery: a single emergency snapshot in IndexedDB, not a replacement for the JSON project file.
 const DB_NAME = 'ExpoBoothPlannerRecovery',
   LEGACY_DB_NAME = 'OutdoorFairPlannerRecovery';
