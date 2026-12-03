@@ -463,7 +463,7 @@ function inspectorDraw() {
     ['editY', 'y'],
     ['editA', 'a'],
   ])
-    if (document.activeElement !== $(id)) $(id).value = s[key];
+    if (document.activeElement !== $(id)) $(id).value = key === 'name' ? s[key] : round(s[key], 2);
   const p = analysis.near,
     e = $('nearest');
   if (!p) {
@@ -1138,11 +1138,11 @@ for (const [id, k, min, max] of [
     const n = validNumber($(id), min, max),
       s = current();
     if (n === null || !s) {
-      if (s) $(id).value = s[k];
+      if (s) $(id).value = round(s[k], 2);
       return;
     }
     edit(k, k === 'a' ? norm(n) : n);
-    if (k === 'a') $(id).value = s.a;
+    $(id).value = round(s[k], 2);
   };
 $('rotLeft').onclick = () => {
   const s = current();
