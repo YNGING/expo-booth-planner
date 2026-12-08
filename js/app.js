@@ -300,7 +300,7 @@ function modeSet(m) {
   if (m !== 'select') boxMode = false;
   svg.classList.toggle('boxmode', boxMode);
   svg.classList.toggle('pan', m === 'pan');
-  svg.classList.toggle('tool', m === 'calibrate' || m === 'measure');
+  svg.classList.toggle('tool', m === 'calibrate' || m === 'measure' || (m === 'spacing' && spacing?.ref == null));
   for (const [id, on] of [
     ['selectMode', m === 'select' && !boxMode],
     ['boxMode', boxMode],
@@ -381,7 +381,8 @@ function mapDraw() {
   // The selected stand's nearest-neighbour hint is drawn only when compliant, so that the checkbox alone
   // controls every red marker on the map.
   if ($('lines').checked) for (const p of bad.slice(0, 160)) drawGap(p, true, ll, labels);
-  if (near && near.d >= project.minimum - EPS) drawGap(near, false, ll, labels);
+  if (near && !spacing?.ref && near.d >= project.minimum - EPS) drawGap(near, false, ll, labels);
+  drawSpacing();
   drawHandle();
   applyDim();
   overviewDraw();
@@ -455,6 +456,8 @@ function inspectorDraw() {
   $('lockStand').checked = !!s.locked;
   for (const id of ['editW', 'editH', 'editX', 'editY', 'editA', 'rotLeft', 'rotRight', 'delete'])
     $(id).disabled = !!s.locked;
+  $('spaceFrom').disabled = !!s.locked || project.stands.length < 2 || !!spacing;
+  $('delete').disabled ||= !!spacing;
   for (const [id, key] of [
     ['exhibitor', 'name'],
     ['editW', 'w'],
@@ -529,6 +532,7 @@ function syncProject() {
   refresh();
 }
 function select(id, toggle = false) {
+  if (spacing && (toggle || id !== spacing.id)) finishSpacing(true);
   if (toggle && id != null) {
     if (group.has(id)) group.delete(id);
     else group.add(id);
@@ -548,6 +552,8 @@ function edit(key, value) {
   }
   saveHistory();
   s[key] = value;
+  // During «Distanzia» every geometric change keeps the stand at the chosen distance from the reference.
+  if (spacing?.ref != null && ['x', 'y', 'w', 'h', 'a'].includes(key)) spacingFit();
   refresh();
 }
 function validNumber(el, min, max) {
@@ -659,12 +665,14 @@ function restore(p) {
   if (a.w !== b.w || a.h !== b.h || oldAngle !== (project.viewAngle || 0)) fit();
 }
 function undo() {
+  if (spacing) return finishSpacing(true);
   if (!history.length || drag || keyRotation || viewRotation) return;
   future.push(snapshot());
   restore(history.pop());
   notify('Ultima modifica annullata.');
 }
 function redo() {
+  if (spacing) return finishSpacing(true);
   if (!future.length || drag || keyRotation || viewRotation) return;
   history.push(snapshot());
   restore(future.pop());
@@ -682,7 +690,14 @@ function drawHandle() {
   const layer = $('handleLayer');
   layer.replaceChildren();
   const s = current();
-  if (!s || s.locked || group.size !== 1 || mode !== 'select' || boxMode) return;
+  if (
+    !s ||
+    s.locked ||
+    group.size !== 1 ||
+    boxMode ||
+    !(mode === 'select' || (mode === 'spacing' && spacing?.ref != null))
+  )
+    return;
   const px = 1 / (svg.getScreenCTM()?.a || 1),
     r = Math.max(0.08, (COARSE_POINTER ? 12 : 7) * px),
     gap = (COARSE_POINTER ? 32 : 25) * px;
@@ -707,6 +722,7 @@ function rotateAt(p, op) {
   a = norm(round(step ? Math.round(a / step) * step : a, 2));
   if (a !== s.a) {
     s.a = a;
+    if (spacing?.ref) spacingFit();
     op.moved = true;
     refresh({ fast: true });
   }
@@ -719,8 +735,10 @@ function finishKey(cancel = false) {
   if (!keyRotation) return;
   const op = keyRotation;
   keyRotation = null;
-  if (cancel && op.moved) project = op.original;
-  else if (op.moved) pushHistory(op.original);
+  if (cancel && op.moved) {
+    project = op.original;
+    if (spacing) spacing.project = project;
+  } else if (op.moved) pushHistory(op.original);
   refresh();
   updateNote();
 }
@@ -729,19 +747,23 @@ function updateNote() {
     b = project.background;
   n.className = 'toolnote' + (b && !b.calibrated ? ' warn' : '');
   n.textContent =
-    mode === 'calibrate'
-      ? `Calibrazione: clicca il ${toolPoints.length ? 'secondo' : 'primo'} punto noto. ${calRefs.length} misure raccolte. Esc per uscire senza applicare.`
-      : mode === 'measure'
-        ? `Righello: clicca il ${toolPoints.length ? 'secondo' : 'primo'} punto. ${measureResult ? 'Ultima distanza: ' + fmt(measureResult.d) + ' m. ' : ''}Esc per uscire.`
-        : mode === 'pan'
-          ? 'Sposta mappa: trascina per navigare · tieni R e muovi il mouse per ruotare la vista'
-          : boxMode
-            ? 'Riquadro: trascina per selezionare gli stand · Ctrl/Cmd aggiunge alla selezione'
-            : keyRotation
-              ? 'Rotazione R attiva · centro fisso · rilascia R per confermare'
-              : b && !b.calibrated
-                ? 'Scala provvisoria: calibra la planimetria prima di posizionare gli stand.'
-                : 'Trascina gli stand · R o maniglia per ruotare · rotella per lo zoom · Spazio + trascina per navigare · ? per la guida';
+    mode === 'spacing'
+      ? spacing?.ref == null
+        ? `Distanzia ${spacing ? code(spacing.id) : ''}: clicca lo stand di riferimento sulla mappa o nell’elenco · Esc per annullare`
+        : `Trascina: ${code(spacing.id)} scorre attorno a ${code(spacing.ref)} · R o maniglia: ruota · Alt: senza allineamenti · Invio conferma · Esc annulla`
+      : mode === 'calibrate'
+        ? `Calibrazione: clicca il ${toolPoints.length ? 'secondo' : 'primo'} punto noto. ${calRefs.length} misure raccolte. Esc per uscire senza applicare.`
+        : mode === 'measure'
+          ? `Righello: clicca il ${toolPoints.length ? 'secondo' : 'primo'} punto. ${measureResult ? 'Ultima distanza: ' + fmt(measureResult.d) + ' m. ' : ''}Esc per uscire.`
+          : mode === 'pan'
+            ? 'Sposta mappa: trascina per navigare · tieni R e muovi il mouse per ruotare la vista'
+            : boxMode
+              ? 'Riquadro: trascina per selezionare gli stand · Ctrl/Cmd aggiunge alla selezione'
+              : keyRotation
+                ? 'Rotazione R attiva · centro fisso · rilascia R per confermare'
+                : b && !b.calibrated
+                  ? 'Scala provvisoria: calibra la planimetria prima di posizionare gli stand.'
+                  : 'Trascina gli stand · R o maniglia per ruotare · rotella per lo zoom · Spazio + trascina per navigare · ? per la guida';
 }
 function drawMeasure() {
   const l = $('measurementLayer');
@@ -816,6 +838,7 @@ function drawMeasure() {
   }
 }
 function clearTool() {
+  finishSpacing(true);
   boxMode = false;
   toolPoints = [];
   measureResult = null;
@@ -833,6 +856,7 @@ function startTool(m) {
     notify('Calibra prima la planimetria.');
     return;
   }
+  finishSpacing(true);
   finishKey();
   toolPoints = [];
   measureResult = null;
@@ -875,6 +899,236 @@ function toolClick(p) {
   drawMeasure();
   updateNote();
 }
+// Spacing tool: place the selected stand (A) at an exact edge-to-edge distance from a reference stand (B).
+// While the operation is open, A slides around B and can rotate on its own axis; nothing is stored in the
+// project except A's final absolute position. The edge distance between two convex footprints equals the
+// distance between A's centre and the Minkowski sum M = B ⊕ (−A), so valid centres lie exactly d away from M.
+let spacing = null,
+  spacingDistance = null;
+function convexHull(points) {
+  const pts = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1]),
+    cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]),
+    half = list => {
+      const h = [];
+      for (const p of list) {
+        while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], p) <= 1e-12) h.pop();
+        h.push(p);
+      }
+      h.pop();
+      return h;
+    };
+  return [...half(pts), ...half(pts.reverse())];
+}
+function spacingShape() {
+  if (!spacing?.ref) return null;
+  const a = project.stands.find(s => s.id === spacing.id),
+    b = project.stands.find(s => s.id === spacing.ref);
+  if (!a || !b) return null;
+  const ga = geom(a),
+    gb = geom(b),
+    poly = convexHull(gb.p.flatMap(q => ga.p.map(p => [q[0] - (p[0] - a.x), q[1] - (p[1] - a.y)])));
+  return { a, b, poly };
+}
+// Closest point to t among the centres that are exactly d away from the convex polygon (interior on the left).
+function constrainTo(poly, t, d) {
+  let best = null,
+    inside = true;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i],
+      b = poly[(i + 1) % poly.length],
+      pr = projection([t.x, t.y], a, b);
+    if ((b[0] - a[0]) * (t.y - a[1]) - (b[1] - a[1]) * (t.x - a[0]) < 0) inside = false;
+    if (!best || pr.d < best.d) best = { ...pr, a, b };
+  }
+  let dir;
+  if (!inside && best.d > 1e-9) dir = [(t.x - best.q[0]) / best.d, (t.y - best.q[1]) / best.d];
+  else {
+    const ex = best.b[0] - best.a[0],
+      ey = best.b[1] - best.a[1],
+      len = Math.hypot(ex, ey);
+    dir = [ey / len, -ex / len];
+  }
+  return { x: best.q[0] + d * dir[0], y: best.q[1] + d * dir[1] };
+}
+// When A is parallel or perpendicular to B, snap it to centres or edges aligned with B along the side it touches.
+function spacingSnap({ a, b, poly }, c) {
+  const rel = norm(a.a - b.a),
+    off = rel % 90;
+  if (Math.min(off, 90 - off) > 0.01) return c;
+  const swap = Math.round(rel / 90) % 2 === 1,
+    aw = (swap ? a.h : a.w) / 2,
+    ah = (swap ? a.w : a.h) / 2,
+    bw = b.w / 2,
+    bh = b.h / 2,
+    r = (b.a * Math.PI) / 180,
+    u = [Math.cos(r), Math.sin(r)],
+    v = [-u[1], u[0]],
+    lx = (c.x - b.x) * u[0] + (c.y - b.y) * u[1],
+    ly = (c.x - b.x) * v[0] + (c.y - b.y) * v[1],
+    tol = 8 / (svg.getScreenCTM()?.a || 1),
+    d = spacingDistance,
+    nearest = (value, targets) => {
+      const t = targets.reduce((m, t) => (Math.abs(value - t) < Math.abs(value - m) ? t : m));
+      return Math.abs(value - t) < tol ? t : value;
+    };
+  let nx = lx,
+    ny = ly;
+  if (Math.abs(lx) >= bw + aw + d - 1e-6) ny = nearest(ly, [0, bh - ah, ah - bh]);
+  else if (Math.abs(ly) >= bh + ah + d - 1e-6) nx = nearest(lx, [0, bw - aw, aw - bw]);
+  else return c;
+  const s = { x: b.x + nx * u[0] + ny * v[0], y: b.y + nx * u[1] + ny * v[1] },
+    k = constrainTo(poly, s, d);
+  return Math.hypot(k.x - s.x, k.y - s.y) < 1e-6 ? k : c;
+}
+// Moves A to the constrained position closest to target (default: where it is now). Does not redraw.
+function spacingFit(target, snap = false) {
+  const sh = spacingShape();
+  if (!sh) return;
+  let c = constrainTo(sh.poly, target || { x: sh.a.x, y: sh.a.y }, spacingDistance);
+  if (snap) c = spacingSnap(sh, c);
+  sh.a.x = c.x;
+  sh.a.y = c.y;
+}
+function spacingBar() {
+  const on = !!spacing,
+    picked = on && spacing.ref != null;
+  $('spaceBar').classList.toggle('hidden', !on);
+  if (!on) return;
+  $('spacePick').classList.toggle('hidden', picked);
+  $('spaceSet').classList.toggle('hidden', !picked);
+  $('spaceMatch').classList.toggle('hidden', !picked);
+  $('spaceOk').classList.toggle('hidden', !picked);
+  $('spaceTitle').textContent = 'Distanzia ' + code(spacing.id);
+  if (!picked) return;
+  $('spaceA').textContent = code(spacing.id);
+  $('spaceB').textContent = code(spacing.ref);
+  $('spaceMatch').textContent = 'Ruota come ' + code(spacing.ref);
+  if (document.activeElement !== $('spaceDist')) $('spaceDist').value = round(spacingDistance, 2);
+}
+function startSpacing() {
+  const s = current();
+  if (!s || s.locked || group.size !== 1) return;
+  if (project.stands.length < 2) {
+    notify('Serve almeno un altro stand come riferimento.');
+    return;
+  }
+  clearTool();
+  spacingDistance ??= project.minimum;
+  spacing = { id: s.id, ref: null, project, original: snapshot(), history: history.slice(), future: future.slice() };
+  modeSet('spacing');
+  spacingBar();
+  refresh();
+  svg.focus({ preventScroll: true });
+}
+function chooseRef(id) {
+  if (!spacing) return;
+  if (id === spacing.id) {
+    notify('Scegli un altro stand come riferimento.');
+    return;
+  }
+  spacing.ref = id;
+  modeSet('spacing');
+  spacingFit();
+  spacingBar();
+  refresh();
+  svg.focus({ preventScroll: true });
+}
+function finishSpacing(cancel = false) {
+  if (!spacing) return;
+  const op = spacing,
+    s = project.stands.find(t => t.id === op.id);
+  spacing = null;
+  keyRotation = null;
+  // If the project was replaced meanwhile (file opened, undo…), just drop the operation.
+  if (op.project === project) {
+    const before = op.original.stands.find(t => t.id === op.id),
+      moved = !!s && !!before && ['x', 'y', 'w', 'h', 'a'].some(k => s[k] !== before[k]);
+    history = op.history;
+    future = op.future;
+    if (cancel) project = op.original;
+    else if (moved) {
+      pushHistory(op.original);
+      notify(`${code(op.id)} posizionato a ${fmt(spacingDistance)} m da ${code(op.ref)}.`);
+    }
+  }
+  spacingBar();
+  modeSet('select');
+  refresh();
+}
+function drawSpacing() {
+  const l = $('spacingLayer');
+  l.replaceChildren();
+  const sh = spacingShape();
+  if (!sh) return;
+  const { a, b, poly } = sh,
+    d = spacingDistance;
+  make(
+    'rect',
+    {
+      x: -b.w / 2,
+      y: -b.h / 2,
+      width: b.w,
+      height: b.h,
+      transform: `translate(${b.x} ${b.y}) rotate(${b.a})`,
+      class: 'spacingref',
+    },
+    l,
+  );
+  // Track of A's centre: the polygon offset by d (straight sides joined by arcs).
+  const n = poly.length,
+    normal = i => {
+      const p = poly[i],
+        q = poly[(i + 1) % n],
+        len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      return [(q[1] - p[1]) / len, -(q[0] - p[0]) / len];
+    };
+  let path = '';
+  for (let i = 0; i < n; i++) {
+    const m = normal(i),
+      next = normal((i + 1) % n),
+      p = poly[i],
+      q = poly[(i + 1) % n],
+      start = [p[0] + d * m[0], p[1] + d * m[1]],
+      end = [q[0] + d * m[0], q[1] + d * m[1]],
+      after = [q[0] + d * next[0], q[1] + d * next[1]];
+    path += `${i ? 'L' : 'M'}${start[0]} ${start[1]}L${end[0]} ${end[1]}`;
+    if (d > 0) path += `A${d} ${d} 0 0 1 ${after[0]} ${after[1]}`;
+  }
+  make('path', { d: path + 'Z', class: 'spacingtrack' }, l);
+  const g = distance(geom(a), geom(b));
+  make('line', { x1: g.p[0], y1: g.p[1], x2: g.q[0], y2: g.q[1], class: 'spacingdim' }, l);
+  for (const [x, y] of [g.p, g.q]) make('circle', { cx: x, cy: y, r: 0.22, class: 'spacingdot' }, l);
+  const mx = (g.p[0] + g.q[0]) / 2,
+    my = (g.p[1] + g.q[1]) / 2 - 0.7,
+    t = make('text', { x: mx, y: my, class: 'neartext spacingtext' }, l);
+  t.setAttribute('transform', `rotate(${-(project.viewAngle || 0)} ${mx} ${my})`);
+  t.textContent = fmt(g.d) + ' m';
+}
+$('spaceFrom').onclick = startSpacing;
+$('spaceOk').onclick = () => finishSpacing(false);
+$('spaceCancel').onclick = () => finishSpacing(true);
+$('spaceMatch').onclick = () => {
+  const b = spacing && project.stands.find(s => s.id === spacing.ref);
+  if (b) edit('a', b.a);
+};
+$('spaceDist').oninput = () => {
+  const n = $('spaceDist').valueAsNumber;
+  if (!spacing?.ref || !Number.isFinite(n) || n < 0 || n > 100) return;
+  spacingDistance = n;
+  spacingFit();
+  refresh();
+};
+$('spaceDist').onchange = () => {
+  const n = $('spaceDist').valueAsNumber;
+  if (!Number.isFinite(n) || n < 0 || n > 100) notify('Valore non valido: inserire un numero tra 0 e 100.');
+  $('spaceDist').value = round(spacingDistance, 2);
+};
+$('spaceDist').addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    $('spaceDist').blur();
+  }
+});
 svg.addEventListener('pointerdown', e => {
   if (e.button !== 0 && e.button !== 1) return;
   const g = e.target.closest('[data-id]'),
@@ -898,6 +1152,17 @@ svg.addEventListener('pointerdown', e => {
     svg.focus();
     e.preventDefault();
     return;
+  } else if (mode === 'spacing') {
+    if (spacing?.ref == null) {
+      if (g) chooseRef(Number(g.dataset.id));
+      e.preventDefault();
+      return;
+    }
+    const s = current();
+    if (!s) return;
+    drag = handle
+      ? { type: 'rotate', id: e.pointerId, ...beginRotate(p) }
+      : { type: 'spacing', id: e.pointerId, start: p, cx: s.x, cy: s.y };
   } else if (boxMode) {
     drag = { type: 'box', id: e.pointerId, start: screenPoint(e), add: e.ctrlKey || e.metaKey };
   } else if (handle) {
@@ -980,6 +1245,11 @@ svg.addEventListener('pointermove', e => {
     rotateAt(p, drag);
     return;
   }
+  if (drag.type === 'spacing') {
+    spacingFit({ x: drag.cx + p.x - drag.start.x, y: drag.cy + p.y - drag.start.y }, !e.altKey);
+    refresh({ fast: true });
+    return;
+  }
   const dx = round(p.x - drag.start.x, 5),
     dy = round(p.y - drag.start.y, 5);
   for (const o of drag.items) {
@@ -1016,9 +1286,13 @@ function endDrag(e, cancel = false) {
       selected = [...group][0] ?? null;
     }
     $('boxLayer').replaceChildren();
+  } else if (op.type === 'spacing') {
+    if (cancel) spacingFit({ x: op.cx, y: op.cy });
   } else if (op.moved) {
-    if (cancel) project = op.original;
-    else pushHistory(op.original);
+    if (cancel) {
+      project = op.original;
+      if (spacing) spacing.project = project;
+    } else pushHistory(op.original);
   } else if (op.type === 'group' && op.collapseTo != null && !cancel) {
     // A plain click (no movement) on a stand of a multi-selection selects just that stand.
     selected = op.collapseTo;
@@ -1166,7 +1440,8 @@ function focusStands(ids) {
 }
 $('standList').onclick = e => {
   const b = e.target.closest('[data-id]');
-  if (b) {
+  if (b && spacing) chooseRef(+b.dataset.id);
+  else if (b) {
     select(+b.dataset.id, e.ctrlKey || e.metaKey);
     if (!e.ctrlKey && !e.metaKey) focusStands([+b.dataset.id]);
   }
@@ -1223,7 +1498,8 @@ document.addEventListener('keydown', e => {
     else if (isTyping(active)) {
       // Leave the field (committing its value) without touching the selection.
       if (active.type !== 'search' || !active.value) active.blur();
-    } else {
+    } else if (spacing) finishSpacing(true);
+    else {
       clearTool();
       select(null);
     }
@@ -1275,8 +1551,13 @@ document.addEventListener('keydown', e => {
     }
     return;
   }
+  if (e.key === 'Enter' && spacing?.ref != null && !drag && !isActivatable(active)) {
+    e.preventDefault();
+    finishSpacing(false);
+    return;
+  }
   const s = current();
-  if (!s || drag || viewRotation || mode !== 'select') return;
+  if (!s || drag || viewRotation || !(mode === 'select' || (mode === 'spacing' && spacing?.ref != null))) return;
   if (k === 'r' && !s.locked && group.size === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
     e.preventDefault();
     if (!keyRotation && !e.repeat) {
@@ -1287,6 +1568,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (keyRotation) return;
+  if (spacing && (e.key === 'Delete' || e.key === 'Backspace')) return;
   if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault();
     deleteGroup();
@@ -1302,6 +1584,11 @@ document.addEventListener('keydown', e => {
       },
       -(project.viewAngle || 0),
     );
+    if (spacing) {
+      spacingFit({ x: s.x + delta.x, y: s.y + delta.y });
+      refresh();
+      return;
+    }
     saveHistory();
     for (const s of items) {
       s.x = round(s.x + delta.x);

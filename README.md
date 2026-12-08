@@ -8,6 +8,7 @@ Funziona interamente nel browser: nessun server, nessun account, i dati restano 
 - Planimetria di sfondo (PNG, JPG, WebP, SVG) con calibrazione della scala: distanze note multipunto, scala di stampa 1:N o dimensione reale.
 - Stand rettangolari con misure, rotazione, codice, espositore, colore e blocco.
 - Verifica in tempo reale della distanza minima tra i perimetri reali degli stand, anche ruotati.
+- «Distanzia da un altro stand»: posiziona uno stand a una distanza esatta, bordo-bordo, da un altro, lasciandolo scorrere attorno e ruotare finché non si conferma.
 - Operazioni di gruppo: allineamento, rinumerazione, colore, blocco, duplicazione in serie.
 - Ricerca e filtri, mini-mappa, righello, rotazione della vista.
 - Salvataggio/apertura del progetto in JSON, esportazione CSV, stampa / PDF.
