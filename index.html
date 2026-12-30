@@ -21,7 +21,7 @@
   </div>
   <div class="topactions">
     <button id="loadBtn" type="button">Apri progetto</button>
-    <button id="saveBtn" type="button" class="primary">Salva progetto ↓</button>
+    <button id="saveBtn" type="button" class="primary" title="Scarica il progetto in un file JSON (Ctrl/Cmd + S)">Salva progetto ↓<span id="dirtyDot" class="dirtydot" role="img" aria-label="modifiche non salvate" hidden></span></button>
     <button id="csvBtn" type="button">Esporta CSV</button>
     <button id="imageBtn" type="button" title="Esporta la mappa con gli stand come immagine JPEG o PNG">Esporta immagine</button>
     <button id="printBtn" type="button">Stampa / PDF</button>
@@ -178,6 +178,7 @@
       <div class="legend">
         <span><i class="swatch"></i>Conforme</span>
         <span><i class="swatch red"></i>Fuori regola</span>
+        <span id="outLegend" class="hidden"><i class="swatch out"></i>Fuori planimetria</span>
         <span><i class="swatch buf"></i>Fascia di rispetto</span>
         <span id="scale">Griglia 5 m · scala metrica</span>
       </div>
@@ -279,7 +280,8 @@
       <div class="sectiontitle"><h2>Verifica distanze</h2><span class="small" id="limitLabel">≥ 1,50 m</span></div>
       <div id="overall" class="status" aria-live="polite"></div>
       <div id="violations" class="violations"></div>
-      <p class="small spaced-top">Clicca una violazione per selezionare e inquadrare i due stand.</p>
+      <div id="outside" class="violations"></div>
+      <p class="small spaced-top">Clicca una voce per selezionare e inquadrare gli stand.</p>
     </section>
 
     <section id="paneList" role="tabpanel" aria-labelledby="tabList">
@@ -309,7 +311,7 @@
 </main>
 
 <footer class="footer">
-  <p>Il controllo verifica solo le distanze tra stand: non certifica la sicurezza dell’allestimento e non considera alberi, percorsi, tiranti o altri ingombri. Salva il progetto in JSON prima di chiudere la pagina. Premi <kbd>?</kbd> per guida e scorciatoie. · Versione 2.3</p>
+  <p>Il controllo verifica solo le distanze tra stand: non certifica la sicurezza dell’allestimento e non considera alberi, percorsi, tiranti o altri ingombri. Salva il progetto in JSON prima di chiudere la pagina. Premi <kbd>?</kbd> per guida e scorciatoie. · Versione 2.4</p>
 </footer>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
@@ -352,6 +354,7 @@
         <dt><kbd>Canc</kbd> / <kbd>Backspace</kbd></dt><dd>elimina gli stand selezionati</dd>
         <dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>annulla</dd>
         <dt><kbd>Ctrl</kbd> + <kbd>Maiusc</kbd> + <kbd>Z</kbd></dt><dd>ripristina (anche <kbd>Ctrl</kbd> + <kbd>Y</kbd>)</dd>
+        <dt><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>S</kbd></dt><dd>salva il progetto; il pallino sul pulsante segnala modifiche non salvate</dd>
         <dt><kbd>?</kbd></dt><dd>apre questa guida</dd>
         <dt>Esporta immagine</dt><dd>JPEG o PNG pulito della planimetria con stand e codici, senza indicatori</dd>
       </dl>

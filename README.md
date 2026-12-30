@@ -8,10 +8,12 @@ Funziona interamente nel browser: nessun server, nessun account, i dati restano 
 - Planimetria di sfondo (PNG, JPG, WebP, SVG) con calibrazione della scala: distanze note multipunto, scala di stampa 1:N o dimensione reale.
 - Stand rettangolari con misure, rotazione, codice, espositore, colore e blocco.
 - Verifica in tempo reale della distanza minima tra i perimetri reali degli stand, anche ruotati.
+- Segnalazione degli stand che escono, anche solo in parte, dai bordi della planimetria.
 - «Distanzia da un altro stand»: posiziona uno stand a una distanza esatta, bordo-bordo, da un altro, lasciandolo scorrere attorno e ruotare finché non si conferma.
 - Operazioni di gruppo: allineamento, rinumerazione, colore, blocco, duplicazione in serie.
 - Pannello a schede: proprietà della selezione, verifica (con il numero di problemi sempre visibile) ed elenco degli stand.
 - Ricerca e filtri, mini-mappa, righello, rotazione della vista.
+- Avviso per le modifiche non salvate: pallino su «Salva progetto» e conferma alla chiusura della pagina.
 - Salvataggio/apertura del progetto in JSON, esportazione CSV, stampa / PDF.
 - Esportazione della mappa in JPEG (predefinito) o PNG, «pulita» (planimetria, stand e codici, barra di scala), intera o della vista attuale.
 - Copia di emergenza automatica nel browser (IndexedDB).

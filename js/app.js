@@ -197,7 +197,13 @@ function assess() {
       if (hasSelected && (!near || d.d < near.d)) near = rec;
     }
   bad.sort((a, b) => a.d - b.d || a.a - b.a || a.b - b.b);
-  return { gs, bad, ids, near };
+  // Stands crossing the edge of the plan, even partly (1 cm tolerance): a warning apart from the distance rule.
+  const { w, h } = bounds(),
+    tol = 0.01,
+    outside = new Set(
+      gs.filter(g => g.minX < -tol || g.minY < -tol || g.maxX > w + tol || g.maxY > h + tol).map(g => g.s.id),
+    );
+  return { gs, bad, ids, near, outside };
 }
 function snapshot(p = project) {
   return { ...p, background: p.background ? { ...p.background } : null, stands: p.stands.map(s => ({ ...s })) };
@@ -366,6 +372,8 @@ function mapDraw() {
       sl,
     );
     make('rect', { x: -s.w / 2, y: -s.h / 2, width: s.w, height: s.h, rx: 0, class: 'foot' }, g);
+    if (analysis.outside.has(s.id))
+      make('rect', { x: -s.w / 2, y: -s.h / 2, width: s.w, height: s.h, class: 'outsidemark' }, g);
     const tip = make('title', {}, g);
     tip.textContent = `${code(s.id)} ${s.name} · ${fmt(s.w, 1)} × ${fmt(s.h, 1)} m`;
     const label = make(
@@ -452,7 +460,23 @@ function violationsDraw() {
       .join('') + (bad.length > 200 ? `<p class="small">Prime 200 violazioni su ${bad.length}.</p>` : ''),
     'data-pair',
   );
+  renderKeepingFocus(
+    $('outside'),
+    [...analysis.outside]
+      .map(
+        id =>
+          `<button type="button" class="violation outside" data-id="${id}"><span>${esc(code(id))}</span><strong>fuori dalla planimetria</strong></button>`,
+      )
+      .join(''),
+    'data-id',
+  );
 }
+$('outside').onclick = e => {
+  const b = e.target.closest('[data-id]');
+  if (!b) return;
+  select(+b.dataset.id);
+  focusStands([+b.dataset.id]);
+};
 function listDraw() {
   updateSectors();
   updateFilterBadge();
@@ -510,6 +534,7 @@ function inspectorDraw() {
     e.innerHTML = `<strong>${bad ? 'Distanza insufficiente' : 'Distanza rispettata'}</strong><br>Vicino: ${esc(code(other))} · ${fmt(p.d)} m${bad ? '<br>Mancano ' + fmt(project.minimum - p.d) + ' m' : ''}`;
   }
 }
+const outsideText = () => `${analysis.outside.size} stand fuori dalla planimetria`;
 function refresh({ fast = false } = {}) {
   if (!fast) queueBackup();
   group = new Set([...group].filter(id => project.stands.some(s => s.id === id)));
@@ -522,25 +547,29 @@ function refresh({ fast = false } = {}) {
   mapDraw();
   inspectorDraw();
   const n = project.stands.length,
-    b = analysis.bad.length;
+    b = analysis.bad.length,
+    out = analysis.outside.size;
   $('count').textContent = n;
   $('area').textContent = fmt(
     project.stands.reduce((a, s) => a + s.w * s.h, 0),
     1,
   );
   $('badCount').textContent = b;
-  $('checkBadge').textContent = b;
-  $('checkBadge').classList.toggle('hidden', !b);
+  $('outLegend').classList.toggle('hidden', !out);
+  $('checkBadge').textContent = b + out;
+  $('checkBadge').className = 'badge' + (b ? '' : out ? ' warn' : ' hidden');
   $('badStands').textContent = analysis.ids.size;
   $('badMetric').className = 'metric ' + (b ? 'bad' : 'good');
   $('limitLabel').textContent = '≥ ' + fmt(project.minimum) + ' m';
   const status = $('overall');
-  status.className = 'status' + (b ? ' bad' : n < 2 ? ' neutral' : '');
+  status.className = 'status' + (b ? ' bad' : out ? ' warn' : n < 2 ? ' neutral' : '');
   status.textContent = b
-    ? `${b} coppie non conformi · ${analysis.ids.size} stand coinvolti`
-    : n < 2
-      ? 'Servono almeno due stand per verificare le distanze.'
-      : 'Tutte le distanze tra stand sono conformi.';
+    ? `${b} coppie non conformi · ${analysis.ids.size} stand coinvolti${out ? ' · ' + outsideText() : ''}`
+    : out
+      ? (n < 2 ? '' : 'Distanze conformi · ') + outsideText()
+      : n < 2
+        ? 'Servono almeno due stand per verificare le distanze.'
+        : 'Tutte le distanze tra stand sono conformi.';
   $('undo').disabled = !history.length;
   $('redo').disabled = !future.length;
   if (!fast) {
@@ -1506,6 +1535,7 @@ $('resetDemo').onclick = () => {
   clearTool();
   fit();
   syncProject();
+  markSaved();
 };
 $('clearBtn').onclick = () => {
   if (!confirm('Eliminare tutti gli stand, inclusi quelli bloccati? Puoi annullare questa operazione.')) return;
@@ -1540,6 +1570,13 @@ document.addEventListener('keydown', e => {
       clearTool();
       select(null);
     }
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    if (document.querySelector('dialog[open]') || e.repeat) return;
+    if (isTyping(active)) active.blur(); // commit the value being typed
+    $('saveBtn').click();
     return;
   }
   if (isTyping(active) || document.querySelector('dialog[open]')) return;
@@ -1665,10 +1702,36 @@ function filename() {
       .slice(0, 80) || 'progetto'
   );
 }
+// Unsaved changes: compare with the last saved or opened project. The image is compared apart (same string, so it is
+// instant) to keep this cheap with heavy plans.
+let savedKey = null,
+  savedImage = null,
+  dirty = false;
+function projectKey() {
+  const b = project.background;
+  return JSON.stringify({ ...project, background: b ? { ...b, data: '' } : null });
+}
+function markSaved() {
+  savedKey = projectKey();
+  savedImage = project.background?.data;
+  updateDirty();
+}
+function updateDirty() {
+  if (savedKey === null) return;
+  dirty = project.background?.data !== savedImage || projectKey() !== savedKey;
+  $('dirtyDot').hidden = !dirty;
+  $('saveBtn').title =
+    (dirty ? 'Ci sono modifiche non salvate. ' : '') + 'Scarica il progetto in un file JSON (Ctrl/Cmd + S)';
+  document.title = (dirty ? '• ' : '') + 'Expo Booth Planner';
+}
+window.addEventListener('beforeunload', e => {
+  if (dirty) e.preventDefault();
+});
 $('saveBtn').onclick = () => {
   finishKey();
   finishView();
   download(filename() + '.json', JSON.stringify(project, null, 2), 'application/json');
+  markSaved();
   notify('File progetto generato.');
 };
 $('loadBtn').onclick = () => $('file').click();
@@ -1753,6 +1816,7 @@ $('file').onchange = async e => {
     clearTool();
     fit();
     syncProject();
+    markSaved();
     notify('Progetto caricato.');
   } catch (err) {
     notify('Impossibile aprire il progetto: ' + err.message);
@@ -1809,7 +1873,7 @@ window.addEventListener('beforeprint', () => {
   beforePrintView = { ...view };
   $('printName').textContent = project.name;
   $('printInfo').textContent =
-    `${project.stands.length} stand · Distanza minima ${fmt(project.minimum)} m · ${analysis.bad.length} coppie fuori regola · ${project.background ? (project.background.calibrated ? 'Scala calibrata' : 'ATTENZIONE: scala provvisoria') : 'Parco dimostrativo'} · controllo solo tra stand`;
+    `${project.stands.length} stand · Distanza minima ${fmt(project.minimum)} m · ${analysis.bad.length} coppie fuori regola${analysis.outside.size ? ' · ' + outsideText() : ''} · ${project.background ? (project.background.calibrated ? 'Scala calibrata' : 'ATTENZIONE: scala provvisoria') : 'Parco dimostrativo'} · controllo solo tra stand`;
   setView(fitted());
 });
 window.addEventListener('afterprint', () => {
@@ -3181,6 +3245,7 @@ async function initBackup() {
   else if (choice === 'discard') await discardBackup(false);
 }
 function queueBackup() {
+  updateDirty();
   if (!backupReady || backupBlocked || !$('autosave').checked) return;
   clearTimeout(backupTimer);
   backupTimer = setTimeout(saveBackup, 850);
@@ -3291,4 +3356,5 @@ modeSet('select');
 cameraDraw();
 fit();
 syncProject();
+markSaved();
 initBackup();
