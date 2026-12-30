@@ -274,9 +274,14 @@ function screenPoint(e) {
   p.y = e.clientY;
   return p.matrixTransform(svg.getScreenCTM().inverse());
 }
+// Metres per screen pixel, exposed to CSS so that distance labels and dots keep a fixed on-screen size.
+function updatePixelSize() {
+  svg.style.setProperty('--px', 1 / (svg.getScreenCTM()?.a || 1));
+}
 function setView(v) {
   view = v;
   svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
+  updatePixelSize();
   $('zoomLabel').textContent = Math.round((fitted().w / v.w) * 100) + '%';
   $('fineGrid').setAttribute('visibility', $('grid').checked && v.w < 46 ? 'visible' : 'hidden');
   if (analysis) drawHandle();
@@ -388,15 +393,18 @@ function mapDraw() {
   overviewDraw();
 }
 function drawGap(p, isBad, lineLayer, labelLayer) {
-  const overlap = p.d < EPS,
-    mx = (p.p[0] + p.q[0]) / 2,
-    my = (p.p[1] + p.q[1]) / 2 - 0.7;
+  const overlap = p.d < EPS;
   make('line', { x1: p.p[0], y1: p.p[1], x2: p.q[0], y2: p.q[1], class: isBad ? 'violine' : 'nearline' }, lineLayer);
   if (isBad && !overlap)
     for (const [x, y] of [p.p, p.q]) make('circle', { cx: x, cy: y, r: 0.22, class: 'viodot' }, lineLayer);
-  const t = make('text', { x: mx, y: my, class: 'neartext' + (isBad ? ' bad' : '') }, labelLayer);
-  t.setAttribute('transform', `rotate(${-(project.viewAngle || 0)} ${mx} ${my})`);
-  t.textContent = overlap ? 'sovrapposti' : fmt(p.d) + ' m';
+  gapLabel(p, isBad ? 'bad' : '', overlap ? 'sovrapposti' : fmt(p.d) + ' m', labelLayer);
+}
+// Upright label just above the middle of a distance line.
+function gapLabel(p, cls, text, layer) {
+  const x = (p.p[0] + p.q[0]) / 2,
+    y = (p.p[1] + p.q[1]) / 2,
+    transform = `rotate(${-(project.viewAngle || 0)} ${x} ${y})`;
+  make('text', { x, y, dy: '-0.7em', class: 'neartext ' + cls, transform }, layer).textContent = text;
 }
 // Re-render a list of buttons without losing keyboard focus on the item the user was on.
 function renderKeepingFocus(container, html, attr) {
@@ -1045,7 +1053,8 @@ function finishSpacing(cancel = false) {
       moved = !!s && !!before && ['x', 'y', 'w', 'h', 'a'].some(k => s[k] !== before[k]);
     history = op.history;
     future = op.future;
-    if (cancel) project = op.original;
+    // Only the stand goes back: view rotation or other settings changed meanwhile stay as shown on screen.
+    if (cancel) project.stands = project.stands.map(t => (t.id === op.id && before ? before : t));
     else if (moved) {
       pushHistory(op.original);
       notify(`${code(op.id)} posizionato a ${fmt(spacingDistance)} m da ${code(op.ref)}.`);
@@ -1098,11 +1107,7 @@ function drawSpacing() {
   const g = distance(geom(a), geom(b));
   make('line', { x1: g.p[0], y1: g.p[1], x2: g.q[0], y2: g.q[1], class: 'spacingdim' }, l);
   for (const [x, y] of [g.p, g.q]) make('circle', { cx: x, cy: y, r: 0.22, class: 'spacingdot' }, l);
-  const mx = (g.p[0] + g.q[0]) / 2,
-    my = (g.p[1] + g.q[1]) / 2 - 0.7,
-    t = make('text', { x: mx, y: my, class: 'neartext spacingtext' }, l);
-  t.setAttribute('transform', `rotate(${-(project.viewAngle || 0)} ${mx} ${my})`);
-  t.textContent = fmt(g.d) + ' m';
+  gapLabel(g, 'spacingtext', fmt(g.d) + ' m', l);
 }
 $('spaceFrom').onclick = startSpacing;
 $('spaceOk').onclick = () => finishSpacing(false);
@@ -2824,8 +2829,12 @@ overviewSvg.addEventListener('keydown', e => {
   });
   drawMeasure();
 });
-if (window.ResizeObserver) new ResizeObserver(() => overviewView()).observe(svg);
-else window.addEventListener('resize', overviewView);
+function mapResized() {
+  updatePixelSize();
+  overviewView();
+}
+if (window.ResizeObserver) new ResizeObserver(mapResized).observe(svg);
+else window.addEventListener('resize', mapResized);
 // Image export: a clean JPEG/PNG of the plan (background, stand footprints and codes), oriented like the view.
 // Indicators (buffers, grid, distances, selection, tools) are deliberately left out.
 const EXPORT_MAX_PIXELS = 16e6;
