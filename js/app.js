@@ -416,6 +416,29 @@ function renderKeepingFocus(container, html, attr) {
     if (again) again.focus({ preventScroll: true });
   }
 }
+// Right panel tabs. Between 651 and 950 px the three sections sit side by side and the tabs are hidden (CSS).
+const TABS = { select: 'Select', check: 'Check', list: 'List' };
+function showTab(name) {
+  for (const [key, id] of Object.entries(TABS)) {
+    const on = key === name;
+    $('pane' + id).classList.toggle('active', on);
+    $('tab' + id).setAttribute('aria-selected', on);
+    $('tab' + id).tabIndex = on ? 0 : -1;
+  }
+}
+for (const [key, id] of Object.entries(TABS)) $('tab' + id).onclick = () => showTab(key);
+$('tabs').addEventListener('keydown', e => {
+  const keys = Object.keys(TABS),
+    i = keys.findIndex(k => $('tab' + TABS[k]) === document.activeElement),
+    to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: keys.length - 1 }[e.key];
+  if (i < 0 || to === undefined) return;
+  // Do not let the global shortcuts move the selected stand.
+  e.preventDefault();
+  e.stopPropagation();
+  const next = keys[(to + keys.length) % keys.length];
+  showTab(next);
+  $('tab' + TABS[next]).focus();
+});
 function violationsDraw() {
   const bad = analysis.bad;
   renderKeepingFocus(
@@ -506,6 +529,8 @@ function refresh({ fast = false } = {}) {
     1,
   );
   $('badCount').textContent = b;
+  $('checkBadge').textContent = b;
+  $('checkBadge').classList.toggle('hidden', !b);
   $('badStands').textContent = analysis.ids.size;
   $('badMetric').className = 'metric ' + (b ? 'bad' : 'good');
   $('limitLabel').textContent = '≥ ' + fmt(project.minimum) + ' m';
@@ -651,6 +676,7 @@ function add(w, h, source) {
   selected = s.id;
   group = new Set([s.id]);
   modeSet('select');
+  showTab('select');
   const vp = rotated(s);
   if (vp.x < view.x || vp.x > view.x + view.w || vp.y < view.y || vp.y > view.y + view.h)
     setView({ ...view, x: vp.x - view.w / 2, y: vp.y - view.h / 2 });
@@ -1177,6 +1203,7 @@ svg.addEventListener('pointerdown', e => {
     const id = Number(g.dataset.id);
     if (e.ctrlKey || e.metaKey) {
       select(id, true);
+      showTab('select');
       svg.focus();
       e.preventDefault();
       return;
@@ -1186,6 +1213,7 @@ svg.addEventListener('pointerdown', e => {
     const items = groupItems().filter(s => !s.locked);
     if (!items.length) {
       if (collapseTo != null) select(id);
+      showTab('select');
       return;
     }
     drag = {
@@ -1289,6 +1317,7 @@ function endDrag(e, cancel = false) {
           .map(s => s.id);
       group = new Set([...(op.add ? group : []), ...ids]);
       selected = [...group][0] ?? null;
+      if (group.size) showTab('select');
     }
     $('boxLayer').replaceChildren();
   } else if (op.type === 'spacing') {
@@ -1298,10 +1327,13 @@ function endDrag(e, cancel = false) {
       project = op.original;
       if (spacing) spacing.project = project;
     } else pushHistory(op.original);
-  } else if (op.type === 'group' && op.collapseTo != null && !cancel) {
-    // A plain click (no movement) on a stand of a multi-selection selects just that stand.
-    selected = op.collapseTo;
-    group = new Set([op.collapseTo]);
+  } else if (op.type === 'group' && !cancel) {
+    // A plain click (no movement) opens the stand's properties; on a multi-selection it selects just that stand.
+    if (op.collapseTo != null) {
+      selected = op.collapseTo;
+      group = new Set([op.collapseTo]);
+    }
+    showTab('select');
   }
   svg.classList.remove('dragging');
   if (svg.hasPointerCapture(e.pointerId)) svg.releasePointerCapture(e.pointerId);
@@ -1820,6 +1852,7 @@ function validateBackground(b) {
     calibration: cleanCalibration(b.calibration, b.calibrated === true),
   };
 }
+let mapState = null;
 function drawBackground() {
   const b = project.background,
     layer = $('backgroundLayer'),
@@ -1852,6 +1885,10 @@ function drawBackground() {
   $('opacityLabel').textContent = $('opacity').value + '%';
   $('calibrate').disabled = !b;
   $('scale').textContent = b && !b.calibrated ? 'Griglia provvisoria · calibrare' : 'Griglia 5 m · scala metrica';
+  // The section is only needed until the plan is ready: fold it then, but leave the user's own choice alone.
+  const state = b ? (b.calibrated ? 'ready' : 'provisional') : 'none';
+  if (state !== mapState) $('mapBox').open = state !== 'ready';
+  mapState = state;
   $('mapInfo').textContent = b
     ? `${b.name} · ${fmt(dim.w, 1)} × ${fmt(dim.h, 1)} m · ${b.calibrated ? calibrationLabel(b) : 'scala provvisoria'}`
     : 'Parco demo · 120 × 80 m · scala nota';
@@ -2384,6 +2421,7 @@ $('boxMode').onclick = $('boxModeAlt').onclick = () => {
 function selectAll() {
   group = new Set(project.stands.map(s => s.id));
   selected = [...group][0] ?? null;
+  showTab('select');
   refresh();
 }
 $('allSelect').onclick = selectAll;
@@ -2680,6 +2718,7 @@ $('search').addEventListener('keydown', e => {
 });
 function openSearch() {
   if (document.querySelector('.workspace').classList.contains('focus-mode')) $('focusMode').click();
+  showTab('list');
   $('search').focus({ preventScroll: true });
   $('search').scrollIntoView({ block: 'nearest' });
   $('search').select();

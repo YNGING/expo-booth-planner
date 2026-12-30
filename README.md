@@ -10,6 +10,7 @@ Funziona interamente nel browser: nessun server, nessun account, i dati restano 
 - Verifica in tempo reale della distanza minima tra i perimetri reali degli stand, anche ruotati.
 - «Distanzia da un altro stand»: posiziona uno stand a una distanza esatta, bordo-bordo, da un altro, lasciandolo scorrere attorno e ruotare finché non si conferma.
 - Operazioni di gruppo: allineamento, rinumerazione, colore, blocco, duplicazione in serie.
+- Pannello a schede: proprietà della selezione, verifica (con il numero di problemi sempre visibile) ed elenco degli stand.
 - Ricerca e filtri, mini-mappa, righello, rotazione della vista.
 - Salvataggio/apertura del progetto in JSON, esportazione CSV, stampa / PDF.
 - Esportazione della mappa in JPEG (predefinito) o PNG, «pulita» (planimetria, stand e codici, barra di scala), intera o della vista attuale.

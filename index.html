@@ -58,16 +58,17 @@
 <main class="workspace">
   <aside class="panel left" aria-label="Planimetria e stand">
     <section>
-      <h2>Planimetria</h2>
+      <details id="mapBox" class="fold" open>
+      <summary><h2>Planimetria</h2><span id="mapInfo" class="small"></span></summary>
       <button id="importMap" type="button" class="primary full">Importa immagine</button>
       <input id="mapFile" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" hidden>
-      <p id="mapInfo" class="small spaced"></p>
-      <button id="calibrate" type="button" class="full" aria-pressed="false">Calibra scala</button>
+      <button id="calibrate" type="button" class="full spaced-top" aria-pressed="false">Calibra scala</button>
       <div class="field spaced-top">
         <label for="opacity">Opacità sfondo <span id="opacityLabel">100%</span></label>
         <input id="opacity" type="range" min="0" max="100" value="100">
       </div>
       <p class="small">PNG, JPG, WebP, SVG. Converti PDF o CAD in immagine prima dell’importazione.</p>
+      </details>
     </section>
 
     <section>
@@ -194,7 +195,12 @@
   </div>
 
   <aside class="panel right" aria-label="Selezione, verifica ed elenco">
-    <section>
+    <div id="tabs" class="tabs" role="tablist" aria-label="Pannello stand">
+      <button id="tabSelect" type="button" role="tab" aria-controls="paneSelect" aria-selected="true">Selezione</button>
+      <button id="tabCheck" type="button" role="tab" aria-controls="paneCheck" aria-selected="false" tabindex="-1">Verifica <span id="checkBadge" class="badge hidden"></span></button>
+      <button id="tabList" type="button" role="tab" aria-controls="paneList" aria-selected="false" tabindex="-1">Elenco</button>
+    </div>
+    <section id="paneSelect" class="active" role="tabpanel" aria-labelledby="tabSelect">
       <div class="sectiontitle"><h2>Selezione</h2><span id="selectedId" class="small" aria-live="polite">—</span></div>
 
       <div id="noSelection" class="empty">
@@ -269,14 +275,14 @@
       </div>
     </section>
 
-    <section>
+    <section id="paneCheck" role="tabpanel" aria-labelledby="tabCheck">
       <div class="sectiontitle"><h2>Verifica distanze</h2><span class="small" id="limitLabel">≥ 1,50 m</span></div>
       <div id="overall" class="status" aria-live="polite"></div>
       <div id="violations" class="violations"></div>
       <p class="small spaced-top">Clicca una violazione per selezionare e inquadrare i due stand.</p>
     </section>
 
-    <section>
+    <section id="paneList" role="tabpanel" aria-labelledby="tabList">
       <div class="sectiontitle"><h2>Elenco stand</h2><span id="listCount" class="small"></span></div>
       <input id="search" type="search" placeholder="Cerca codice o espositore…" aria-label="Cerca stand per codice o espositore">
       <details class="filters" id="filtersBox">
@@ -313,7 +319,7 @@
     <section>
       <h3>Selezione</h3>
       <dl>
-        <dt>Clic</dt><dd>seleziona uno stand</dd>
+        <dt>Clic</dt><dd>seleziona uno stand e apre la scheda «Selezione»; trascinandolo la scheda aperta non cambia</dd>
         <dt><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + clic</dt><dd>aggiunge o toglie dalla selezione</dd>
         <dt>Riquadro</dt><dd>seleziona gli stand con il centro nel riquadro</dd>
         <dt><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>A</kbd></dt><dd>seleziona tutti</dd>
@@ -336,7 +342,7 @@
         <dt>Rotella</dt><dd>zoom</dd>
         <dt><kbd>Spazio</kbd> + trascina</dt><dd>sposta la mappa (anche <kbd>Maiusc</kbd> + trascina, tasto centrale o «Sposta mappa»)</dd>
         <dt><kbd>R</kbd> + mouse</dt><dd>in «Sposta mappa» ruota l’intera vista</dd>
-        <dt><kbd>/</kbd></dt><dd>cerca uno stand</dd>
+        <dt><kbd>/</kbd></dt><dd>cerca uno stand nella scheda «Elenco»</dd>
         <dt>Mini-mappa</dt><dd>clic, trascinamento o frecce</dd>
       </dl>
     </section>
